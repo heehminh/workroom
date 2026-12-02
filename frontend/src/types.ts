@@ -1,0 +1,48 @@
+// 백엔드 app/schemas.py 와 맞춰야 한다.
+
+export interface TableData {
+  headers: string[]
+  rows: string[][]
+}
+
+export interface DiffSummary {
+  cells_changed: number
+  headers_changed: number
+  rows_added: number
+  rows_removed: number
+  cols_added: number
+  cols_removed: number
+}
+
+export interface FileSummary {
+  id: number
+  name: string
+  row_count: number
+  col_count: number
+  dirty: boolean
+  version_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface FileDetail extends FileSummary, TableData {
+  delimiter: string
+  encoding: string
+  latest_version_id: number | null
+}
+
+export type VersionKind = 'upload' | 'save' | 'restore'
+
+export interface VersionSummary {
+  id: number
+  file_id: number
+  version_no: number
+  kind: VersionKind
+  note: string
+  row_count: number
+  col_count: number
+  summary: DiffSummary
+  created_at: string
+}
+
+export interface VersionDetail extends VersionSummary, TableData {}

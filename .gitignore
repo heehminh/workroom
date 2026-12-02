@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/.venv/
+
+# 데이터 (편집 기록 DB) — 백업은 backend/data 폴더를 복사
+backend/data/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# 기타
+.vscode/
+.idea/
+*.log
