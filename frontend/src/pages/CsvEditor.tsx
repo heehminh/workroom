@@ -13,7 +13,7 @@ import { useTable, type TableAction } from '../hooks/useTable'
 import { planReplace, type ReplaceOptions } from '../lib/replace'
 import type { FileDetail, FileSummary, TableData, VersionDetail, VersionSummary } from '../types'
 
-const LAST_FILE_KEY = 'csv-viewer:last-file'
+const LAST_FILE_KEY = 'workroom:last-file'
 
 /** 표 밖의 입력칸(파일 이름, 검색 등)에 입력 중인지 */
 function isTypingOutsideGrid(): boolean {
@@ -347,7 +347,7 @@ export function CsvEditor({ active }: { active: boolean }) {
               baseline={compare ?? latest}
               query={query}
               dispatch={edit}
-              layoutKey={`csv-viewer:layout:${current.id}`}
+              layoutKey={`workroom:layout:${current.id}`}
             />
           </>
         ) : (

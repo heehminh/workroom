@@ -4,7 +4,7 @@ import { useState } from 'react'
 export type Theme = 'system' | 'light' | 'dark'
 
 /** index.html 의 첫 화면 스크립트도 같은 키를 읽는다 (바꾸면 함께 바꿀 것) */
-export const THEME_KEY = 'csv-viewer:theme'
+export const THEME_KEY = 'workroom:theme'
 
 export function readTheme(): Theme {
   try {

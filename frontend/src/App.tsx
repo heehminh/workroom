@@ -38,7 +38,7 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="topnav">
-        <span className="brand">CSV 편집기</span>
+        <span className="brand">내 작업실</span>
         <div className="tabs" role="tablist">
           <a className="tab" role="tab" aria-selected={tab === 'csv'} href="#/">
             표 편집

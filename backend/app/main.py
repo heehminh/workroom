@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from . import config, trash
 from .backup import BackupService
 from .db import connect, migrate
+from .legacy import migrate_legacy_names
 from .routers import backup as backup_router, docs, files, trash as trash_router, vault, versions
 
 
@@ -29,6 +30,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        migrate_legacy_names(db_path, backup_dir)  # 예전 이름(csv_viewer)의 DB·백업 폴더를 새 이름으로
         conn = connect(db_path)
         migrate(conn)
         conn.close()
@@ -39,7 +41,7 @@ def create_app(
         with suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="CSV Viewer", lifespan=lifespan)
+    app = FastAPI(title="내 작업실", lifespan=lifespan)
     app.state.db_path = db_path
     app.state.files_dir = files_dir
     app.state.backup = backup

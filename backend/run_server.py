@@ -35,9 +35,9 @@ def open_log(data_dir: Path):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="CSV 편집기 서버 (백그라운드)")
+    parser = argparse.ArgumentParser(description="내 작업실 서버 (백그라운드)")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("CSV_VIEWER_PORT", 8765)))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("WORKROOM_PORT") or os.environ.get("CSV_VIEWER_PORT") or 8765))
     args = parser.parse_args()
 
     data_dir = DB_PATH.parent

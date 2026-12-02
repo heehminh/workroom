@@ -1,7 +1,7 @@
 """자동 백업: DB 스냅샷(zip)과 보관함 파일을 다른 폴더(기본: OneDrive)에 복사한다.
 
 백업 폴더 구조:
-    csv_viewer-20261202-093000.zip   DB 스냅샷 (최근 keep 개만 남김)
+    workroom-20261202-093000.zip     DB 스냅샷 (최근 keep 개만 남김)
     files/ab/abcdef...               보관함 파일 내용 (data/files 와 같은 구조)
     복원 방법.txt
 
@@ -19,18 +19,19 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-log = logging.getLogger("csv_viewer.backup")
+log = logging.getLogger("workroom.backup")
 
-PREFIX = "csv_viewer-"
-DB_NAME_IN_ZIP = "csv_viewer.db"
+PREFIX = "workroom-"
+DB_NAME_IN_ZIP = "workroom.db"
 
-RESTORE_HELP = """CSV 편집기 백업 복원 방법
-==========================
+RESTORE_HELP = """내 작업실 백업 복원 방법
+========================
 
 1. 서버를 끈다 (자동 실행 중이면 stop.cmd, 아니면 start.cmd 창을 닫기).
-2. 되돌릴 날짜의 csv_viewer-YYYYMMDD-HHMMSS.zip 을 연다.
-   안의 csv_viewer.db 를 프로젝트의 backend\\data\\csv_viewer.db 에 덮어쓴다.
-   backend\\data 에 csv_viewer.db-wal, csv_viewer.db-shm 파일이 있으면 지운다.
+2. 되돌릴 날짜의 workroom-YYYYMMDD-HHMMSS.zip 을 연다.
+   안의 workroom.db 를 프로젝트의 backend\\data\\workroom.db 에 덮어쓴다.
+   (이름을 바꾸기 전에 만든 zip 에는 csv_viewer.db 가 들어 있다. 꺼내서 workroom.db 로 이름을 바꿔 덮어쓰면 된다)
+   backend\\data 에 workroom.db-wal, workroom.db-shm 파일이 있으면 지운다.
 3. 이 폴더의 files 폴더를 backend\\data\\files 에 복사한다 (같은 이름은 덮어써도, 건너뛰어도 된다).
 4. 서버를 다시 켠다.
 """
@@ -89,7 +90,7 @@ class BackupService:
     def run(self) -> Path:
         """지금 백업한다. 만든 zip 경로를 돌려준다. 동시에 두 번 돌지 않는다."""
         if not self.backup_dir:
-            raise RuntimeError("백업이 꺼져 있습니다 (CSV_VIEWER_BACKUP_DIR=off).")
+            raise RuntimeError("백업이 꺼져 있습니다 (WORKROOM_BACKUP_DIR=off).")
         with self._lock:
             try:
                 path = self._run(self.backup_dir)

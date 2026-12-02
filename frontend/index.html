@@ -4,11 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CSV 편집기</title>
+    <title>내 작업실</title>
     <script>
-      // 화면이 그려지기 전에 저장된 테마를 적용해 깜빡임을 막는다 (src/hooks/useTheme.ts 와 같은 키)
       try {
-        var t = localStorage.getItem('csv-viewer:theme')
+        // 예전 이름(csv-viewer:)으로 저장한 설정을 새 이름(workroom:)으로 옮긴다
+        for (var i = localStorage.length - 1; i >= 0; i--) {
+          var k = localStorage.key(i)
+          if (k && k.indexOf('csv-viewer:') === 0) {
+            var nk = 'workroom:' + k.slice(11)
+            if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k))
+            localStorage.removeItem(k)
+          }
+        }
+        // 화면이 그려지기 전에 저장된 테마를 적용해 깜빡임을 막는다 (src/hooks/useTheme.ts 와 같은 키)
+        var t = localStorage.getItem('workroom:theme')
         if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
       } catch (e) {}
     </script>

@@ -39,13 +39,13 @@ def test_backup_on_startup_and_contents(tmp_path):
 
         status = client.post("/api/backup").json()
         assert status["enabled"] and status["last_error"] is None
-        assert status["dir"] == str(target) and status["last"]["name"].startswith("csv_viewer-")
+        assert status["dir"] == str(target) and status["last"]["name"].startswith("workroom-")
 
     # zip 안의 DB 는 그대로 열리고 최신 내용이 들어 있다
-    latest = sorted(target.glob("csv_viewer-*.zip"))[-1]
+    latest = sorted(target.glob("workroom-*.zip"))[-1]
     with zipfile.ZipFile(latest) as zf:
-        zf.extract("csv_viewer.db", tmp_path / "restore")
-    conn = sqlite3.connect(tmp_path / "restore" / "csv_viewer.db")
+        zf.extract("workroom.db", tmp_path / "restore")
+    conn = sqlite3.connect(tmp_path / "restore" / "workroom.db")
     assert conn.execute("SELECT name FROM files").fetchall() == [("a.csv",)]
     conn.close()
     # 보관함 파일도 같은 구조로 복사됨, 복원 안내 파일
@@ -63,10 +63,10 @@ def test_keep_limit_and_due(tmp_path):
     for i in range(5):
         path = service.run()
         # 이름이 초 단위라 겹치지 않게 이름을 바꿔 둔다 (오래된 순)
-        path.rename(path.with_name(f"csv_viewer-2026010{i}-000000.zip"))
+        path.rename(path.with_name(f"workroom-2026010{i}-000000.zip"))
     service.run()
     names = [p.name for p in service.snapshots()]
-    assert len(names) == 3 and names[1:] == ["csv_viewer-20260104-000000.zip", "csv_viewer-20260103-000000.zip"]
+    assert len(names) == 3 and names[1:] == ["workroom-20260104-000000.zip", "workroom-20260103-000000.zip"]
 
     assert not service.is_due()
     newest = service.snapshots()[0]

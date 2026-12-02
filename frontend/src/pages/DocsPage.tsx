@@ -8,7 +8,7 @@ import { formatDateTime, formatRelative } from '../lib/format'
 import type { DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
-const LAST_DOC_KEY = 'csv-viewer:last-doc'
+const LAST_DOC_KEY = 'workroom:last-doc'
 
 function readLastDoc(): number | null {
   try {

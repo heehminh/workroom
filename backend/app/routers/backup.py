@@ -22,7 +22,7 @@ def status(request: Request):
 async def backup_now(request: Request):
     service = _service(request)
     if not service.enabled:
-        raise HTTPException(409, "백업이 꺼져 있습니다 (CSV_VIEWER_BACKUP_DIR=off).")
+        raise HTTPException(409, "백업이 꺼져 있습니다 (WORKROOM_BACKUP_DIR=off).")
     try:
         await asyncio.to_thread(service.run)
     except Exception as e:

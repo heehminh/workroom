@@ -85,7 +85,7 @@ export function BackupIndicator() {
         </div>
         {status && !status.enabled && (
           <p className="muted small">
-            백업이 꺼져 있습니다. 환경변수 <code>CSV_VIEWER_BACKUP_DIR</code> 를 <code>off</code> 가 아닌 폴더로 두고 서버를 다시
+            백업이 꺼져 있습니다. 환경변수 <code>WORKROOM_BACKUP_DIR</code> 를 <code>off</code> 가 아닌 폴더로 두고 서버를 다시
             켜세요.
           </p>
         )}
