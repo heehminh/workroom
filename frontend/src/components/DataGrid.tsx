@@ -10,6 +10,7 @@ import {
   type MouseEvent,
 } from 'react'
 import type { TableAction } from '../hooks/useTable'
+import { parseTsv, toTsv } from '../lib/clipboard'
 import { MARK_COLORS, type MarkColor } from '../lib/marks'
 import type { TableData } from '../types'
 
@@ -130,6 +131,89 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // ---- 클립보드: 범위 복사·잘라내기·붙여넣기, Delete 로 범위 지우기
+  // 행 번호를 클릭하면 포커스가 셀 밖으로 나가므로 문서 전체에서 받고, 최신 값은 ref 로 읽는다.
+  const live = useRef({ rect, pageRows, visible, startIndex: safePage * PAGE_SIZE, rows, selectedCount, dispatch })
+  useLayoutEffect(() => {
+    live.current = { rect, pageRows, visible, startIndex: safePage * PAGE_SIZE, rows, selectedCount, dispatch }
+  })
+  useEffect(() => {
+    /** 표가 보이고, 포커스가 셀이거나 아무 입력칸도 아닐 때만 표가 처리한다 */
+    const gridOwnsKeys = () => {
+      if (!container.current?.offsetParent || document.querySelector('dialog[open]')) return false
+      const el = document.activeElement
+      if (el instanceof HTMLTextAreaElement && el.classList.contains('cell')) return true
+      return !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+    }
+    const focusedCell = () => {
+      const el = document.activeElement
+      return el instanceof HTMLTextAreaElement && el.classList.contains('cell') ? el : null
+    }
+    const selectedCells = () => {
+      const { rect: r, pageRows: pr } = live.current
+      const cells: [number, number][] = []
+      if (!r) return cells
+      for (let pos = r.r1; pos <= r.r2; pos++) for (let c = r.c1; c <= r.c2; c++) cells.push([pr[pos], c])
+      return cells
+    }
+    const clearSelection = () =>
+      live.current.dispatch({ type: 'setCells', cells: selectedCells().map(([r, c]) => [r, c, ''] as [number, number, string]) })
+
+    const copy = (e: ClipboardEvent, cut: boolean) => {
+      const { rect: r, pageRows: pr, rows: data, selectedCount: count } = live.current
+      if (!r || !count || !gridOwnsKeys()) return
+      const cellEl = focusedCell()
+      // 셀 하나에서 글자 일부를 골랐으면 브라우저 기본 동작 (그 글자만 복사)
+      if (count === 1 && cellEl && cellEl.selectionStart !== cellEl.selectionEnd) return
+      const values: string[][] = []
+      for (let pos = r.r1; pos <= r.r2; pos++) values.push(data[pr[pos]].slice(r.c1, r.c2 + 1))
+      e.clipboardData?.setData('text/plain', toTsv(values))
+      e.preventDefault()
+      if (cut) clearSelection()
+    }
+    const onCopy = (e: ClipboardEvent) => copy(e, false)
+    const onCut = (e: ClipboardEvent) => copy(e, true)
+
+    const onPaste = (e: ClipboardEvent) => {
+      const { rect: r, visible: vis, startIndex, selectedCount: count, dispatch: send } = live.current
+      const text = e.clipboardData?.getData('text/plain')
+      if (!r || !count || text == null || !gridOwnsKeys()) return
+      const block = parseTsv(text)
+      if (block.length === 1 && block[0].length === 1) {
+        // 값 하나: 셀 하나에 붙일 땐 기본 동작(커서 위치에 끼워 넣기), 여러 칸을 골랐으면 전부 채운다
+        if (count === 1 && focusedCell()) return
+        e.preventDefault()
+        send({ type: 'setCells', cells: selectedCells().map(([row, c]) => [row, c, block[0][0]] as [number, number, string]) })
+        return
+      }
+      e.preventDefault()
+      // 화면에 보이는 행 순서대로 붙인다 (검색으로 걸러진 행은 건너뜀). 모자라면 표 끝에 행을 만든다.
+      const start = startIndex + r.r1
+      const targets = block.map((_, i) => vis[start + i] ?? -1)
+      send({ type: 'pasteBlock', rows: targets, col: r.c1, values: block })
+      const width = Math.max(...block.map((line) => line.length))
+      setSel({ anchor: { pos: r.r1, col: r.c1 }, focus: { pos: r.r1 + block.length - 1, col: r.c1 + width - 1 } })
+    }
+
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if (live.current.selectedCount <= 1 || !gridOwnsKeys()) return
+      e.preventDefault()
+      clearSelection()
+    }
+
+    document.addEventListener('copy', onCopy)
+    document.addEventListener('cut', onCut)
+    document.addEventListener('paste', onPaste)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('copy', onCopy)
+      document.removeEventListener('cut', onCut)
+      document.removeEventListener('paste', onPaste)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
+
   // Enter: 아래 칸 / Shift+Enter: 위 칸 / Alt+Enter: 셀 안 줄바꿈 / Esc: 편집 끝내기
   // (행 컴포넌트 memo 가 유지되도록 참조가 바뀌지 않는 함수로 만든다)
   const onCellKeyDown = useCallback(
@@ -187,7 +271,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
         <span className="muted small">
           {selectedCount > 1
             ? `${selectedCount.toLocaleString()}개 셀 선택됨`
-            : 'Shift+클릭으로 범위 선택 · 행 번호 클릭으로 행 선택'}
+            : 'Shift+클릭으로 범위 선택 · 행 번호 클릭으로 행 선택 · Ctrl+C/X/V 로 범위 복사·붙여넣기'}
         </span>
       </div>
 

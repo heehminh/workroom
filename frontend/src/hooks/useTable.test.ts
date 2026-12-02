@@ -74,3 +74,47 @@ describe('실행 취소 / 다시 실행', () => {
     expect(h.present.marks[0][1]).toBe('')
   })
 })
+
+describe('여러 셀 편집', () => {
+  it('setCells 는 한 번에 바꾸고 실행 취소도 한 번에 된다', () => {
+    let h = run({
+      type: 'setCells',
+      cells: [
+        [0, 0, ''],
+        [1, 1, ''],
+      ],
+    })
+    expect(h.present.rows).toEqual([
+      ['', '2'],
+      ['3', ''],
+    ])
+    h = tableReducer(h, { type: 'undo' })
+    expect(h.present).toBe(data)
+  })
+
+  it('pasteBlock 은 지정한 행에 쓰고, 모자란 행·열은 늘린다', () => {
+    const h = run({
+      type: 'pasteBlock',
+      rows: [1],
+      col: 1,
+      values: [
+        ['x', 'y'],
+        ['p', 'q'],
+      ],
+    })
+    expect(h.present.headers).toEqual(['a', 'b', '열 3'])
+    expect(h.present.rows).toEqual([
+      ['1', '2', ''],
+      ['3', 'x', 'y'],
+      ['', 'p', 'q'],
+    ])
+    expect(h.present.marks).toHaveLength(3)
+    expect(h.present.marks[2]).toEqual(['', '', ''])
+    expect(h.past).toHaveLength(1)
+  })
+
+  it('pasteBlock 은 떨어진 행(필터로 걸러진 행)에도 순서대로 쓴다', () => {
+    const h = run({ type: 'pasteBlock', rows: [1, 0], col: 0, values: [['A'], ['B']] })
+    expect(h.present.rows.map((r) => r[0])).toEqual(['B', 'A'])
+  })
+})

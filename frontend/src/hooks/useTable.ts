@@ -14,6 +14,13 @@ export type TableAction =
   | { type: 'deleteColumn'; col: number }
   /** cells: [행, 열] 목록. color '' 는 강조 지우기 */
   | { type: 'setMarks'; cells: [number, number][]; color: MarkColor }
+  /** 여러 셀의 값을 한 번에 바꾼다 (범위 지우기, 채우기, 찾아 바꾸기). cells: [행, 열, 값] */
+  | { type: 'setCells'; cells: [number, number, string][] }
+  /**
+   * 붙여넣기. values 의 i번째 줄을 rows[i] 행의 col 열부터 쓴다.
+   * rows[i] 가 -1 이거나 없으면 표 끝에 새 행을 만들어 쓰고, 열이 모자라면 열을 늘린다.
+   */
+  | { type: 'pasteBlock'; rows: number[]; col: number; values: string[][] }
 
 /** 편집 기록(실행 취소용)까지 포함한 표 상태 */
 export interface TableHistory {
@@ -96,6 +103,45 @@ export function applyEdit(state: TableData, action: TableAction): TableData {
         changed = true
       }
       return changed ? { ...state, marks } : state
+    }
+    case 'setCells': {
+      const rows = state.rows.slice()
+      const copied = new Set<number>()
+      let changed = false
+      for (const [r, c, value] of action.cells) {
+        if (rows[r]?.[c] === undefined || rows[r][c] === value) continue
+        if (!copied.has(r)) {
+          rows[r] = rows[r].slice()
+          copied.add(r)
+        }
+        rows[r][c] = value
+        changed = true
+      }
+      return changed ? { ...state, rows } : state
+    }
+    case 'pasteBlock': {
+      const blockWidth = Math.max(0, ...action.values.map((v) => v.length))
+      if (!action.values.length || !blockWidth) return state
+      // 열이 모자라면 늘린다
+      let next = state
+      while (next.headers.length < action.col + blockWidth) next = applyEdit(next, { type: 'addColumn' })
+      const width = next.headers.length
+      const rows = next.rows.slice()
+      const marks = next.marks.slice()
+      action.values.forEach((line, i) => {
+        let r = action.rows[i] ?? -1
+        if (r < 0 || r >= rows.length) {
+          rows.push(emptyRow(width))
+          marks.push(emptyRow(width))
+          r = rows.length - 1
+        } else {
+          rows[r] = rows[r].slice()
+        }
+        line.forEach((value, j) => {
+          rows[r][action.col + j] = value
+        })
+      })
+      return { headers: next.headers, rows, marks }
     }
   }
 }
