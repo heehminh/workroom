@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react'
+import { useTheme, type Theme } from './hooks/useTheme'
 import { CsvEditor } from './pages/CsvEditor'
 import { VaultPage } from './pages/VaultPage'
 
 type Tab = 'csv' | 'vault'
+
+const THEMES: { id: Theme; label: string; title: string }[] = [
+  { id: 'system', label: '자동', title: '윈도우 설정을 따름' },
+  { id: 'light', label: '라이트', title: '항상 밝은 화면' },
+  { id: 'dark', label: '다크', title: '항상 어두운 화면' },
+]
 
 const tabFromHash = (): Tab => (window.location.hash === '#/vault' ? 'vault' : 'csv')
 
@@ -12,6 +19,7 @@ const tabFromHash = (): Tab => (window.location.hash === '#/vault' ? 'vault' : '
  */
 export default function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
+  const { theme, setTheme } = useTheme()
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash())
@@ -30,6 +38,20 @@ export default function App() {
           <a className="tab" role="tab" aria-selected={tab === 'vault'} href="#/vault">
             파일 보관함
           </a>
+        </div>
+        <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={theme === t.id}
+              title={t.title}
+              onClick={() => setTheme(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </nav>
       <CsvEditor active={tab === 'csv'} />

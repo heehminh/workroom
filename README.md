@@ -2,6 +2,7 @@
 
 CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집본을 **버전 기록**으로 남기는 개인용 웹앱.
 PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파일 보관함**도 있다. (상단 탭으로 전환)
+화면 오른쪽 위에서 **자동 / 라이트 / 다크** 테마를 고를 수 있다 (자동은 윈도우 설정을 따름, 선택은 이 브라우저에 기억됨).
 
 ## 표 편집
 
@@ -156,9 +157,10 @@ frontend/
       useTable.ts    표 편집 상태 (reducer)
       useAutosave.ts 초안 자동 저장
       useToast.tsx   화면 아래 알림
+      useTheme.ts    테마 선택 (html[data-theme] 과 localStorage, index.html 의 첫 화면 스크립트와 같은 키)
     components/      Sidebar, Toolbar, DataGrid, HistoryPanel, DiffDialog(변경 내역), SaveVersionDialog, VaultDetail
     lib/tableDiff.ts 두 표의 셀 단위 차이 계산 (위치 기준)
-    index.css        스타일 (라이트/다크 모드)
+    index.css        스타일. 색은 맨 위 :root 에 light-dark(라이트, 다크) 로 정의
 ```
 
 ### 데이터 모델
@@ -210,7 +212,9 @@ frontend/
   (`vault_repo.delete_*` 가 지울 해시 목록을 돌려줌). `files/` 폴더의 파일을 직접 지우면 다운로드가 410 오류가 된다.
 - **API 응답 필드 변경**: `backend/app/schemas.py` 와 `frontend/src/types.ts` 를 함께 고친다.
 - **강조 색 추가/변경**: `backend/app/table.py` 의 `MARK_COLORS`, `frontend/src/lib/marks.ts`,
-  `frontend/src/index.css` 의 `--mark-<이름>` 변수(라이트·다크 둘 다)와 `.mark-<이름>` 클래스를 함께 고친다.
+  `frontend/src/index.css` 의 `--mark-<이름>` 변수(`light-dark(라이트색, 다크색)`)와 `.mark-<이름>` 클래스를 함께 고친다.
+- **색 바꾸기/추가**: `frontend/src/index.css` 맨 위 `:root` 의 변수만 고친다. 새 색도 `light-dark(라이트색, 다크색)` 으로 적고
+  화면 곳곳에는 `var(--이름)` 으로 쓴다. (빌드할 때 Vite 가 구형 브라우저용 코드로 바꿔 주므로 dist 의 CSS 모양이 달라도 정상)
 - **새 편집 동작 추가** (예: 열 이동): `frontend/src/hooks/useTable.ts` 의 `TableAction` 과 reducer에 추가하고,
   `DataGrid` 에서 `dispatch` 로 호출한다. 자동 저장은 `App.tsx` 의 `edit()` 가 알아서 예약한다.
 - 큰 파일(수만 행 이상)은 편집할 때마다 표 전체를 초안으로 보내므로 느려질 수 있다. 필요하면 변경분만 보내는 방식(셀 패치 API)으로 바꾼다.

@@ -1,28 +1,30 @@
+/* 색은 light-dark(라이트, 다크) 로 한 번에 정의한다.
+   어느 쪽을 쓸지는 color-scheme 이 정한다: 기본은 시스템 설정, html[data-theme] 로 강제 (useTheme.ts) */
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --border: #e2e5ea;
-  --border-strong: #cfd4db;
-  --text: #1c2026;
-  --text-muted: #6b7380;
-  --accent: #2f6fde;
+  --bg: light-dark(#f6f7f9, #15171b);
+  --surface: light-dark(#ffffff, #1c1f24);
+  --surface-2: light-dark(#f1f3f6, #23272d);
+  --border: light-dark(#e2e5ea, #2e333a);
+  --border-strong: light-dark(#cfd4db, #3c424b);
+  --text: light-dark(#1c2026, #e6e8eb);
+  --text-muted: light-dark(#6b7380, #9098a3);
+  --accent: light-dark(#2f6fde, #5b8ff0);
   --accent-text: #ffffff;
-  --accent-soft: #e8f0fd;
-  --danger: #d23f3f;
-  --changed: #fff4c2;
-  --changed-border: #e8c84a;
-  --changed-mark: #e8590c;
-  --new-row: #2f9e57;
-  --selected: rgb(47 111 222 / 0.16);
-  --mark-yellow: #fff3a3;
-  --mark-green: #c9f0d3;
-  --mark-blue: #cfe2ff;
-  --mark-red: #ffd2d2;
-  --mark-purple: #e6d8ff;
-  --warn-bg: #fff1dc;
-  --warn-text: #94570a;
-  --shadow: 0 8px 28px rgb(16 24 40 / 0.14);
+  --accent-soft: light-dark(#e8f0fd, #1f2c44);
+  --danger: light-dark(#d23f3f, #ef6b6b);
+  --changed: light-dark(#fff4c2, #4a3f12);
+  --changed-border: light-dark(#e8c84a, #9a8226);
+  --changed-mark: light-dark(#e8590c, #ff8a3d);
+  --new-row: light-dark(#2f9e57, #4cc27a);
+  --selected: light-dark(rgb(47 111 222 / 0.16), rgb(91 143 240 / 0.28));
+  --mark-yellow: light-dark(#fff3a3, #5c4f12);
+  --mark-green: light-dark(#c9f0d3, #1d4a2c);
+  --mark-blue: light-dark(#cfe2ff, #1d3a66);
+  --mark-red: light-dark(#ffd2d2, #5e2424);
+  --mark-purple: light-dark(#e6d8ff, #3f2d66);
+  --warn-bg: light-dark(#fff1dc, #3d2e14);
+  --warn-text: light-dark(#94570a, #f0b562);
+  --shadow: 0 8px 28px light-dark(rgb(16 24 40 / 0.14), rgb(0 0 0 / 0.5));
   --radius: 8px;
   --font: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --mono: 'D2Coding', 'Consolas', ui-monospace, monospace;
@@ -34,32 +36,11 @@
   background: var(--bg);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15171b;
-    --surface: #1c1f24;
-    --surface-2: #23272d;
-    --border: #2e333a;
-    --border-strong: #3c424b;
-    --text: #e6e8eb;
-    --text-muted: #9098a3;
-    --accent: #5b8ff0;
-    --accent-soft: #1f2c44;
-    --danger: #ef6b6b;
-    --changed: #4a3f12;
-    --changed-border: #9a8226;
-    --changed-mark: #ff8a3d;
-    --new-row: #4cc27a;
-    --selected: rgb(91 143 240 / 0.28);
-    --mark-yellow: #5c4f12;
-    --mark-green: #1d4a2c;
-    --mark-blue: #1d3a66;
-    --mark-red: #5e2424;
-    --mark-purple: #3f2d66;
-    --warn-bg: #3d2e14;
-    --warn-text: #f0b562;
-    --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
-  }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 * {
@@ -119,6 +100,34 @@ textarea {
 .tab[aria-selected='true'] {
   color: var(--text);
   border-bottom-color: var(--accent);
+}
+
+/* 테마 전환 (자동 / 라이트 / 다크) */
+.theme-switch {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.theme-switch button {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.theme-switch button:hover {
+  color: var(--text);
+}
+.theme-switch button[aria-checked='true'] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
 .app {
