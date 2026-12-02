@@ -21,6 +21,8 @@ export type TableAction =
    * rows[i] 가 -1 이거나 없으면 표 끝에 새 행을 만들어 쓰고, 열이 모자라면 열을 늘린다.
    */
   | { type: 'pasteBlock'; rows: number[]; col: number; values: string[][] }
+  /** 행 순서를 바꾼다 (정렬 적용). order: 새 순서대로 늘어놓은 기존 행 번호 (모든 행이 한 번씩) */
+  | { type: 'reorderRows'; order: number[] }
 
 /** 편집 기록(실행 취소용)까지 포함한 표 상태 */
 export interface TableHistory {
@@ -142,6 +144,14 @@ export function applyEdit(state: TableData, action: TableAction): TableData {
         })
       })
       return { headers: next.headers, rows, marks }
+    }
+    case 'reorderRows': {
+      if (action.order.length !== state.rows.length || action.order.every((r, i) => r === i)) return state
+      return {
+        ...state,
+        rows: action.order.map((r) => state.rows[r]),
+        marks: action.order.map((r) => state.marks[r]),
+      }
     }
   }
 }

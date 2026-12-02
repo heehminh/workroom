@@ -424,6 +424,62 @@ a.btn {
 th:hover .th-inner .icon-btn {
   visibility: visible;
 }
+/* 정렬·필터 버튼은 항상 흐리게 보이고, 마우스를 올리거나 켜져 있으면 진하게 */
+.th-inner .view-btn {
+  visibility: visible;
+  opacity: 0.35;
+  font-size: 11px;
+}
+th:hover .th-inner .view-btn,
+.th-inner .view-btn.on {
+  opacity: 1;
+}
+.view-btn.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 정렬·필터 상태 표시줄 */
+.view-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+.view-bar > span {
+  margin-right: auto;
+}
+
+/* 작은 떠 있는 창 (열 필터) */
+.popover {
+  position: fixed;
+  z-index: 40;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.popover select,
+.popover input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .header-input {
   flex: 1;
   min-width: 80px;

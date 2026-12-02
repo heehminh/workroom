@@ -118,3 +118,20 @@ describe('여러 셀 편집', () => {
     expect(h.present.rows.map((r) => r[0])).toEqual(['B', 'A'])
   })
 })
+
+describe('행 순서 바꾸기', () => {
+  it('reorderRows 는 값과 강조 색을 함께 옮긴다', () => {
+    let h = run({ type: 'setMarks', cells: [[1, 0]], color: 'red' }, { type: 'reorderRows', order: [1, 0] })
+    expect(h.present.rows).toEqual([
+      ['3', '4'],
+      ['1', '2'],
+    ])
+    expect(h.present.marks[0][0]).toBe('red')
+    h = tableReducer(h, { type: 'undo' })
+    expect(h.present.rows[0]).toEqual(['1', '2'])
+  })
+
+  it('순서가 그대로면 기록하지 않는다', () => {
+    expect(run({ type: 'reorderRows', order: [0, 1] }).past).toHaveLength(0)
+  })
+})

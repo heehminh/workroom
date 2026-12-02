@@ -11,6 +11,8 @@ import {
 } from 'react'
 import type { TableAction } from '../hooks/useTable'
 import { parseTsv, toTsv } from '../lib/clipboard'
+import { computeView, isActiveFilter, sortIndices, type ColumnFilter, type SortSpec } from '../lib/view'
+import { FilterPopover } from './FilterPopover'
 import { MARK_COLORS, type MarkColor } from '../lib/marks'
 import type { TableData } from '../types'
 
@@ -38,28 +40,53 @@ interface Props {
   dispatch: Dispatch<TableAction>
 }
 
-function filterRows(rows: string[][], query: string): number[] {
-  const q = query.trim().toLowerCase()
-  const all = rows.map((_, i) => i)
-  return q ? all.filter((i) => rows[i].some((cell) => cell.toLowerCase().includes(q))) : all
-}
-
 export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Props) {
   const container = useRef<HTMLDivElement>(null)
 
-  // 검색 결과(실제 행 번호 목록).
-  // 셀을 고칠 때마다 다시 거르면 편집 중인 행이 사라지므로, 검색어나 행 개수가 바뀔 때만 다시 계산한다.
-  const [filter, setFilter] = useState(() => ({ query, length: rows.length, visible: filterRows(rows, query) }))
-  let visible = filter.visible
-  if (filter.query !== query || filter.length !== rows.length) {
-    visible = filterRows(rows, query)
-    setFilter({ query, length: rows.length, visible })
+  // ---- 열 필터와 정렬 (보기만 바꾼다. "정렬 적용"을 눌러야 데이터 순서가 바뀐다)
+  const [filters, setFilters] = useState<Record<number, ColumnFilter>>({})
+  const [sort, setSort] = useState<SortSpec | null>(null)
+  const [filterEdit, setFilterEdit] = useState<{ col: number; x: number; y: number } | null>(null)
+  // 열이 추가·삭제되면 열 번호가 어긋나므로 정렬·필터를 지운다
+  const [structWidth, setStructWidth] = useState(headers.length)
+  if (structWidth !== headers.length) {
+    setStructWidth(headers.length)
+    setFilters({})
+    setSort(null)
+    setFilterEdit(null)
+  }
+  const activeFilterCount = Object.values(filters).filter(isActiveFilter).length
+
+  // 화면에 보일 행 번호 목록 (검색어 + 열 필터 + 정렬).
+  // 셀을 고칠 때마다 다시 계산하면 편집 중인 행이 사라지거나 자리를 옮기므로,
+  // 조건이나 행 개수가 바뀔 때만 다시 계산한다.
+  const viewSpec = JSON.stringify([query, filters, sort])
+  const [view, setView] = useState(() => ({
+    spec: viewSpec,
+    length: rows.length,
+    visible: computeView(rows, query, filters, sort),
+  }))
+  let visible = view.visible
+  if (view.spec !== viewSpec || view.length !== rows.length) {
+    visible = computeView(rows, query, filters, sort)
+    setView({ spec: viewSpec, length: rows.length, visible })
   }
 
-  // 검색어가 바뀌면 첫 페이지로
-  const [paging, setPaging] = useState({ query, page: 0 })
-  const page = paging.query === query ? paging.page : 0
-  const setPage = (p: number) => setPaging({ query, page: p })
+  // 조건이 바뀌면 첫 페이지로
+  const [paging, setPaging] = useState({ spec: viewSpec, page: 0 })
+  const page = paging.spec === viewSpec ? paging.page : 0
+  const setPage = (p: number) => setPaging({ spec: viewSpec, page: p })
+
+  const closeFilter = useCallback(() => setFilterEdit(null), [])
+
+  const cycleSort = (col: number) =>
+    setSort((s) => (s?.col !== col ? { col, dir: 'asc' } : s.dir === 'asc' ? { col, dir: 'desc' } : null))
+
+  const applySortToData = () => {
+    if (!sort) return
+    dispatch({ type: 'reorderRows', order: sortIndices(rows, rows.map((_, i) => i), sort) })
+    setSort(null)
+  }
 
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount - 1)
@@ -67,7 +94,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
 
   // ---- 셀 선택 (강조 색을 칠할 범위). 페이지나 검색어가 바뀌면 선택을 지운다.
   const [sel, setSel] = useState<Selection | null>(null)
-  const viewKey = `${query}|${safePage}`
+  const viewKey = `${viewSpec}|${safePage}`
   const [selKey, setSelKey] = useState(viewKey)
   if (selKey !== viewKey) {
     setSelKey(viewKey)
@@ -275,6 +302,38 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
         </span>
       </div>
 
+      {(sort || activeFilterCount > 0) && (
+        <div className="view-bar">
+          <span>
+            {sort && (
+              <>
+                정렬: <strong>{headers[sort.col] || `${sort.col + 1}번째 열`}</strong> {sort.dir === 'asc' ? '오름차순' : '내림차순'}
+              </>
+            )}
+            {sort && activeFilterCount > 0 && ' · '}
+            {activeFilterCount > 0 && (
+              <>
+                필터 <strong>{activeFilterCount}개</strong> 적용 중 ({visible.length.toLocaleString()}행 표시)
+              </>
+            )}
+          </span>
+          {sort && (
+            <button className="btn small" onClick={applySortToData} title="보이는 순서대로 실제 데이터의 행 순서를 바꿉니다">
+              정렬 순서를 데이터에 적용
+            </button>
+          )}
+          <button
+            className="btn small"
+            onClick={() => {
+              setSort(null)
+              setFilters({})
+            }}
+          >
+            모두 해제
+          </button>
+        </div>
+      )}
+
       <div className="grid-scroll" ref={container}>
         <table className="grid">
           <thead>
@@ -289,6 +348,25 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
                       aria-label={`${c + 1}번째 열 이름`}
                       onChange={(e) => dispatch({ type: 'editHeader', col: c, value: e.target.value })}
                     />
+                    <button
+                      className={`icon-btn view-btn${sort?.col === c ? ' on' : ''}`}
+                      title="정렬 (오름차순 → 내림차순 → 해제)"
+                      aria-label={`${h || c + 1} 열 정렬`}
+                      onClick={() => cycleSort(c)}
+                    >
+                      {sort?.col === c ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
+                    </button>
+                    <button
+                      className={`icon-btn view-btn${isActiveFilter(filters[c]) ? ' on' : ''}`}
+                      title="필터"
+                      aria-label={`${h || c + 1} 열 필터`}
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect()
+                        setFilterEdit({ col: c, x: r.left, y: r.bottom + 4 })
+                      }}
+                    >
+                      ⏷
+                    </button>
                     <button
                       className="icon-btn danger"
                       title="열 삭제"
@@ -336,7 +414,9 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
           </tbody>
         </table>
         {visible.length === 0 && (
-          <p className="grid-empty">{query ? '검색 결과가 없습니다.' : '행이 없습니다. 아래에서 행을 추가하세요.'}</p>
+          <p className="grid-empty">
+            {rows.length ? '검색·필터 조건에 맞는 행이 없습니다.' : '행이 없습니다. 아래에서 행을 추가하세요.'}
+          </p>
         )}
       </div>
 
@@ -345,7 +425,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
           + 행 추가
         </button>
         <span className="muted">
-          {query ? `${visible.length.toLocaleString()} / ` : ''}
+          {visible.length !== rows.length ? `${visible.length.toLocaleString()} / ` : ''}
           {rows.length.toLocaleString()}행 · {headers.length}열
         </span>
         {pageCount > 1 && (
@@ -362,6 +442,29 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
           </nav>
         )}
       </footer>
+
+      {filterEdit && (
+        <FilterPopover
+          key={filterEdit.col}
+          columnName={headers[filterEdit.col] || `${filterEdit.col + 1}번째 열`}
+          filter={filters[filterEdit.col]}
+          x={filterEdit.x}
+          y={filterEdit.y}
+          onApply={(f) => {
+            setFilters((all) => ({ ...all, [filterEdit.col]: f }))
+            setFilterEdit(null)
+          }}
+          onClear={() => {
+            setFilters((all) => {
+              const next = { ...all }
+              delete next[filterEdit.col]
+              return next
+            })
+            setFilterEdit(null)
+          }}
+          onClose={closeFilter}
+        />
+      )}
     </div>
   )
 }
