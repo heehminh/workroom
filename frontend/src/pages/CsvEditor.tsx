@@ -12,10 +12,17 @@ import type { FileDetail, FileSummary, TableData, VersionDetail, VersionSummary 
 
 const LAST_FILE_KEY = 'csv-viewer:last-file'
 
+/** 표 밖의 입력칸(파일 이름, 검색 등)에 입력 중인지 */
+function isTypingOutsideGrid(): boolean {
+  const el = document.activeElement
+  const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+  return typing && !el.closest('.grid-wrap')
+}
+
 export function CsvEditor({ active }: { active: boolean }) {
   const [files, setFiles] = useState<FileSummary[]>([])
   const [current, setCurrent] = useState<FileDetail | null>(null)
-  const [table, dispatch] = useTable()
+  const { table, dispatch, canUndo, canRedo } = useTable()
   const [versions, setVersions] = useState<VersionSummary[]>([])
   const [latest, setLatest] = useState<TableData | null>(null) // 마지막 버전 내용 (강조 기준)
   const [compare, setCompare] = useState<VersionDetail | null>(null) // 사용자가 고른 비교 버전
@@ -218,18 +225,28 @@ export function CsvEditor({ active }: { active: boolean }) {
     }
   }
 
-  // Ctrl+S → 버전 저장 (이 화면이 보일 때만)
+  // 단축키 (이 화면이 보일 때만)
+  //   Ctrl+S: 버전 저장
+  //   Ctrl+Z: 실행 취소, Ctrl+Y / Ctrl+Shift+Z: 다시 실행
+  //     표 밖의 입력칸(파일 이름, 검색)에서는 그 칸의 기본 동작을 그대로 둔다.
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 's') {
         e.preventDefault()
         if (current) setSaveOpen(true)
+        return
       }
+      if (key !== 'z' && key !== 'y') return
+      if (!current || document.querySelector('dialog[open]') || isTypingOutsideGrid()) return
+      e.preventDefault()
+      edit({ type: key === 'y' || e.shiftKey ? 'redo' : 'undo' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, current])
+  }, [active, current, edit])
 
   // 창 어디든 CSV 파일을 끌어다 놓으면 업로드
   const dragProps = {
@@ -265,6 +282,10 @@ export function CsvEditor({ active }: { active: boolean }) {
               query={query}
               status={autosave.status}
               dirty={dirty}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={() => edit({ type: 'undo' })}
+              onRedo={() => edit({ type: 'redo' })}
               showHistory={showHistory}
               onRename={rename}
               onQuery={setQuery}

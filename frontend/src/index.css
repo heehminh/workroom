@@ -196,6 +196,15 @@ a.btn {
 .btn.block {
   width: 100%;
 }
+.btn.icon {
+  width: 32px;
+  padding: 0;
+  font-size: 16px;
+}
+.btn-group {
+  display: flex;
+  gap: 2px;
+}
 .btn[aria-pressed='true'] {
   background: var(--accent-soft);
   border-color: var(--accent);

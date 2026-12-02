@@ -14,6 +14,10 @@ interface Props {
   query: string
   status: SaveStatus
   dirty: boolean
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
   showHistory: boolean
   onRename: (name: string) => void
   onQuery: (q: string) => void
@@ -46,6 +50,20 @@ export function Toolbar(p: Props) {
   return (
     <header className="toolbar">
       <TitleInput key={p.name} name={p.name} onRename={p.onRename} />
+      <div className="btn-group">
+        <button className="btn icon" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled={!p.canUndo} onClick={p.onUndo}>
+          ↶
+        </button>
+        <button
+          className="btn icon"
+          title="다시 실행 (Ctrl+Y)"
+          aria-label="다시 실행"
+          disabled={!p.canRedo}
+          onClick={p.onRedo}
+        >
+          ↷
+        </button>
+      </div>
       <input
         className="search"
         type="search"

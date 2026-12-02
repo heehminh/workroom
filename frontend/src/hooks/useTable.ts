@@ -2,10 +2,10 @@ import { useReducer } from 'react'
 import type { MarkColor } from '../lib/marks'
 import type { TableData } from '../types'
 
-export type TableState = TableData
-
 export type TableAction =
   | { type: 'load'; data: TableData }
+  | { type: 'undo' }
+  | { type: 'redo' }
   | { type: 'editCell'; row: number; col: number; value: string }
   | { type: 'editHeader'; col: number; value: string }
   | { type: 'insertRow'; at: number }
@@ -15,15 +15,34 @@ export type TableAction =
   /** cells: [행, 열] 목록. color '' 는 강조 지우기 */
   | { type: 'setMarks'; cells: [number, number][]; color: MarkColor }
 
+/** 편집 기록(실행 취소용)까지 포함한 표 상태 */
+export interface TableHistory {
+  present: TableData
+  past: TableData[]
+  future: TableData[]
+  /** 직전 편집이 같은 셀(머리글)에 대한 것이면 같은 값. 연속 입력을 실행 취소 한 단계로 묶는 데 쓴다. */
+  lastKey: string | null
+}
+
+/** 실행 취소로 되돌릴 수 있는 최대 단계 수 */
+export const UNDO_LIMIT = 200
+
 const emptyRow = (width: number) => Array<string>(width).fill('')
 
-// rows 와 marks 는 항상 같은 모양을 유지한다. 바뀐 행만 새 배열로 만들어 행 컴포넌트 memo 가 유지되게 한다.
-function reducer(state: TableState, action: TableAction): TableState {
+/**
+ * 표 내용을 바꾸는 순수 함수. rows 와 marks 는 항상 같은 모양을 유지한다.
+ * 바뀐 행만 새 배열로 만들어 행 컴포넌트 memo 가 유지되게 하고, 변화가 없으면 같은 객체를 돌려준다.
+ */
+export function applyEdit(state: TableData, action: TableAction): TableData {
   switch (action.type) {
     case 'load':
       return action.data
+    case 'undo':
+    case 'redo':
+      return state // 기록 처리는 tableReducer 에서
     case 'editCell': {
-      if (state.rows[action.row]?.[action.col] === action.value) return state
+      if (state.rows[action.row]?.[action.col] === undefined) return state
+      if (state.rows[action.row][action.col] === action.value) return state
       const rows = state.rows.slice()
       const row = rows[action.row].slice()
       row[action.col] = action.value
@@ -31,6 +50,7 @@ function reducer(state: TableState, action: TableAction): TableState {
       return { ...state, rows }
     }
     case 'editHeader': {
+      if (state.headers[action.col] === action.value) return state
       const headers = state.headers.slice()
       headers[action.col] = action.value
       return { ...state, headers }
@@ -80,6 +100,58 @@ function reducer(state: TableState, action: TableAction): TableState {
   }
 }
 
+/** 같은 대상을 연속으로 고치는 편집은 실행 취소 한 단계로 묶는다 (글자 하나마다 한 단계가 되지 않게). */
+function coalesceKey(action: TableAction): string | null {
+  if (action.type === 'editCell') return `cell:${action.row}:${action.col}`
+  if (action.type === 'editHeader') return `header:${action.col}`
+  return null
+}
+
+export function tableReducer(h: TableHistory, action: TableAction): TableHistory {
+  switch (action.type) {
+    case 'load':
+      return { present: action.data, past: [], future: [], lastKey: null }
+    case 'undo': {
+      if (!h.past.length) return h
+      return {
+        present: h.past[h.past.length - 1],
+        past: h.past.slice(0, -1),
+        future: [h.present, ...h.future],
+        lastKey: null,
+      }
+    }
+    case 'redo': {
+      if (!h.future.length) return h
+      return {
+        present: h.future[0],
+        past: [...h.past, h.present],
+        future: h.future.slice(1),
+        lastKey: null,
+      }
+    }
+    default: {
+      const next = applyEdit(h.present, action)
+      if (next === h.present) return h
+      const key = coalesceKey(action)
+      if (key !== null && key === h.lastKey) return { ...h, present: next, future: [] }
+      return { present: next, past: [...h.past, h.present].slice(-UNDO_LIMIT), future: [], lastKey: key }
+    }
+  }
+}
+
+export const emptyHistory: TableHistory = {
+  present: { headers: [], rows: [], marks: [] },
+  past: [],
+  future: [],
+  lastKey: null,
+}
+
 export function useTable() {
-  return useReducer(reducer, { headers: [], rows: [], marks: [] })
+  const [history, dispatch] = useReducer(tableReducer, emptyHistory)
+  return {
+    table: history.present,
+    dispatch,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
+  }
 }
