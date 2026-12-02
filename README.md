@@ -4,10 +4,14 @@ CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집�
 
 - 업로드: UTF-8 / EUC-KR(엑셀 한글 CSV) 인코딩, `,` `;` 탭 `|` 구분자 자동 인식
 - 편집: 셀·열 이름 수정, 행 삽입/삭제, 열 추가/삭제, 검색, 100행 단위 페이지
+- 셀 강조: 셀을 골라 노랑·초록·파랑·빨강·보라로 칠하기
+  - 클릭으로 셀 하나, Shift+클릭으로 범위, 행 번호 클릭으로 행 전체 선택
+  - 표 위 팔레트를 누르거나 단축키 Alt+1~5 (Alt+0 은 지우기)
+  - 강조는 초안·버전 기록에 함께 저장되고 복원 시에도 돌아옴. CSV 형식에는 색을 담을 수 없어서 다운로드 파일에는 포함되지 않음
 - 자동 저장: 편집하면 0.8초 뒤 서버에 **초안**이 저장됨 (창을 닫아도 유지)
 - 버전 기록: `버전 저장`(Ctrl+S)으로 메모와 함께 스냅샷을 남김
   - 직전 버전 대비 변경 요약 (셀 N개 수정, 행 +N 등)
-  - 마지막 버전과 달라진 셀은 노란색, 새 행은 초록색으로 표시
+  - 마지막 버전과 달라진 셀(값 또는 강조 색)은 모서리에 주황색 삼각형, 새 행은 행 번호 왼쪽에 초록 줄로 표시
   - 원하는 버전과 **비교** / **복원** / 해당 버전만 **다운로드** / 삭제
 - 다운로드: UTF-8 BOM을 붙여서 내보내 엑셀에서도 한글이 깨지지 않음
 
@@ -77,6 +81,7 @@ backend/
     repo.py          모든 SQL (파일/버전 CRUD, 버전 기록 로직)
     csv_io.py        CSV 인코딩·구분자 감지, 파싱, 내보내기
     diff.py          두 표의 변경 요약 계산
+    table.py         강조 색 목록, marks 모양 맞추기
     schemas.py       API 요청/응답 모델 (Pydantic)
     routers/         /api/files, /api/versions 엔드포인트
   tests/             pytest
@@ -85,6 +90,7 @@ frontend/
     App.tsx          화면 전체 상태와 동작 (열기, 업로드, 버전 저장/복원/비교)
     api/client.ts    백엔드 API 호출
     types.ts         API 타입 (backend/app/schemas.py 와 맞출 것)
+    lib/marks.ts     강조 색 목록 (backend/app/table.py 와 맞출 것)
     hooks/
       useTable.ts    표 편집 상태 (reducer)
       useAutosave.ts 초안 자동 저장
@@ -94,7 +100,8 @@ frontend/
 
 ### 데이터 모델
 
-- `files`: 파일 하나 = 현재 편집 중인 **초안**(headers, rows). 편집할 때마다 덮어씀.
+- `files`: 파일 하나 = 현재 편집 중인 **초안**(headers, rows, marks). 편집할 때마다 덮어씀.
+  - `marks`: 셀 강조 색. rows 와 같은 모양의 2차원 배열, `''` 는 강조 없음. 허용 색은 `backend/app/table.py` 의 `MARK_COLORS`
 - `versions`: `버전 저장`/업로드/복원 시점의 **스냅샷**. 직전 버전 대비 변경 요약(`summary`)도 함께 저장.
   - `kind`: `upload`(최초 업로드), `save`(직접 저장), `restore`(복원)
   - 버전 번호는 삭제해도 재사용하지 않음 (`files.version_seq`)
@@ -107,7 +114,7 @@ frontend/
 | GET | `/api/files` | 파일 목록 |
 | POST | `/api/files` | CSV 업로드 (multipart `file`) → v1 생성 |
 | GET | `/api/files/{id}` | 파일 + 현재 초안 |
-| PUT | `/api/files/{id}/draft` | 초안 저장 `{headers, rows}` |
+| PUT | `/api/files/{id}/draft` | 초안 저장 `{headers, rows, marks}` |
 | PATCH | `/api/files/{id}` | 이름 변경 `{name}` |
 | DELETE | `/api/files/{id}` | 파일과 기록 삭제 |
 | GET | `/api/files/{id}/export` | 현재 초안을 CSV로 다운로드 |
@@ -125,6 +132,8 @@ frontend/
 - **DB 스키마 변경**: `backend/app/db.py` 의 `MIGRATIONS` 리스트 **끝에 새 SQL을 추가**한다. 기존 항목은 고치지 않는다.
   앱이 시작될 때 아직 적용되지 않은 것만 실행된다 (`PRAGMA user_version` 으로 추적).
 - **API 응답 필드 변경**: `backend/app/schemas.py` 와 `frontend/src/types.ts` 를 함께 고친다.
+- **강조 색 추가/변경**: `backend/app/table.py` 의 `MARK_COLORS`, `frontend/src/lib/marks.ts`,
+  `frontend/src/index.css` 의 `--mark-<이름>` 변수(라이트·다크 둘 다)와 `.mark-<이름>` 클래스를 함께 고친다.
 - **새 편집 동작 추가** (예: 열 이동): `frontend/src/hooks/useTable.ts` 의 `TableAction` 과 reducer에 추가하고,
   `DataGrid` 에서 `dispatch` 로 호출한다. 자동 저장은 `App.tsx` 의 `edit()` 가 알아서 예약한다.
 - 큰 파일(수만 행 이상)은 편집할 때마다 표 전체를 초안으로 보내므로 느려질 수 있다. 필요하면 변경분만 보내는 방식(셀 패치 API)으로 바꾼다.

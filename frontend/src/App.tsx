@@ -65,7 +65,7 @@ export default function App() {
       const latestVersion = vs.length ? await api.getVersion(vs[0].id) : null
       autosave.reset()
       setCurrent(file)
-      dispatch({ type: 'load', data: { headers: file.headers, rows: file.rows } })
+      dispatch({ type: 'load', data: { headers: file.headers, rows: file.rows, marks: file.marks } })
       setVersions(vs)
       setLatest(latestVersion)
       setCompare(null)
@@ -144,7 +144,7 @@ export default function App() {
         else {
           setCurrent(null)
           setVersions([])
-          dispatch({ type: 'load', data: { headers: [], rows: [] } })
+          dispatch({ type: 'load', data: { headers: [], rows: [], marks: [] } })
         }
       }
     } catch (e) {
@@ -154,7 +154,7 @@ export default function App() {
 
   const saveVersion = async (note: string) => {
     if (!current) return
-    const snapshot: TableData = { headers: table.headers, rows: table.rows }
+    const snapshot: TableData = table
     try {
       await autosave.flush()
       const v = await api.saveVersion(current.id, note)
@@ -287,7 +287,7 @@ export default function App() {
             {compare && (
               <div className="banner">
                 <span>
-                  <strong>v{compare.version_no}</strong>과(와) 비교 중 — 달라진 셀이 강조 표시됩니다.
+                  <strong>v{compare.version_no}</strong>과(와) 비교 중 — 달라진 셀 모서리에 주황색 표시가 됩니다.
                 </span>
                 <button className="btn small" onClick={() => setCompare(null)}>
                   비교 해제
@@ -298,6 +298,7 @@ export default function App() {
               key={`${current.id}-${loadSeq}`}
               headers={table.headers}
               rows={table.rows}
+              marks={table.marks}
               baseline={compare ?? latest}
               query={query}
               dispatch={edit}

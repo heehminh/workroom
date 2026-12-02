@@ -3,6 +3,8 @@
 export interface TableData {
   headers: string[]
   rows: string[][]
+  /** 셀 강조 색. rows 와 같은 모양, '' = 강조 없음 (lib/marks.ts) */
+  marks: string[][]
 }
 
 export interface DiffSummary {
@@ -12,6 +14,7 @@ export interface DiffSummary {
   rows_removed: number
   cols_added: number
   cols_removed: number
+  marks_changed: number
 }
 
 export interface FileSummary {

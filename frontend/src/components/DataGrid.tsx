@@ -1,13 +1,37 @@
-import { memo, useCallback, useRef, useState, type Dispatch, type KeyboardEvent } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react'
 import type { TableAction } from '../hooks/useTable'
+import { MARK_COLORS, type MarkColor } from '../lib/marks'
 import type { TableData } from '../types'
 
 const PAGE_SIZE = 100
 
+/** 화면(현재 페이지) 기준 셀 위치. pos = 페이지 안에서 몇 번째 행인지 */
+interface CellPos {
+  pos: number
+  col: number
+}
+
+/** 선택 범위: anchor 에서 focus 까지의 사각형. 행 전체 선택은 col 을 0 ~ Infinity 로 둔다. */
+interface Selection {
+  anchor: CellPos
+  focus: CellPos
+}
+
 interface Props {
   headers: string[]
   rows: string[][]
-  /** 이 표와 다른 셀을 강조 표시한다 (기본: 마지막 저장 버전). */
+  marks: string[][]
+  /** 이 표와 다른 셀을 "바뀐 셀"로 표시한다 (기본: 마지막 저장 버전). */
   baseline: TableData | null
   query: string
   dispatch: Dispatch<TableAction>
@@ -19,7 +43,7 @@ function filterRows(rows: string[][], query: string): number[] {
   return q ? all.filter((i) => rows[i].some((cell) => cell.toLowerCase().includes(q))) : all
 }
 
-export function DataGrid({ headers, rows, baseline, query, dispatch }: Props) {
+export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Props) {
   const container = useRef<HTMLDivElement>(null)
 
   // 검색 결과(실제 행 번호 목록).
@@ -39,6 +63,71 @@ export function DataGrid({ headers, rows, baseline, query, dispatch }: Props) {
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount - 1)
   const pageRows = visible.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+
+  // ---- 셀 선택 (강조 색을 칠할 범위). 페이지나 검색어가 바뀌면 선택을 지운다.
+  const [sel, setSel] = useState<Selection | null>(null)
+  const viewKey = `${query}|${safePage}`
+  const [selKey, setSelKey] = useState(viewKey)
+  if (selKey !== viewKey) {
+    setSelKey(viewKey)
+    setSel(null)
+  }
+
+  const rect = sel && {
+    r1: Math.min(sel.anchor.pos, sel.focus.pos),
+    r2: Math.min(Math.max(sel.anchor.pos, sel.focus.pos), pageRows.length - 1),
+    c1: Math.min(sel.anchor.col, sel.focus.col),
+    c2: Math.min(Math.max(sel.anchor.col, sel.focus.col), headers.length - 1),
+  }
+  const selectedCount = rect ? Math.max(0, rect.r2 - rect.r1 + 1) * Math.max(0, rect.c2 - rect.c1 + 1) : 0
+
+  // 셀에 포커스가 가면 그 셀 하나를 선택
+  const onCellFocus = useCallback((pos: number, col: number) => {
+    setSel({ anchor: { pos, col }, focus: { pos, col } })
+  }, [])
+
+  // Shift+클릭: 기존 선택에서 그 셀까지 범위를 늘린다 (포커스는 옮기지 않음)
+  const onCellMouseDown = useCallback((e: MouseEvent, pos: number, col: number) => {
+    if (!e.shiftKey) return
+    e.preventDefault()
+    setSel((prev) => ({ anchor: prev?.anchor ?? { pos, col }, focus: { pos, col } }))
+  }, [])
+
+  // 행 번호 클릭: 행 전체 선택 (Shift+클릭이면 여러 행)
+  const onRowSelect = useCallback((e: MouseEvent, pos: number) => {
+    const shift = e.shiftKey
+    setSel((prev) => ({
+      anchor: { pos: shift && prev ? prev.anchor.pos : pos, col: 0 },
+      focus: { pos, col: Infinity },
+    }))
+  }, [])
+
+  const applyMark = (color: MarkColor) => {
+    if (!rect || !selectedCount) return
+    const cells: [number, number][] = []
+    for (let p = rect.r1; p <= rect.r2; p++) {
+      for (let c = rect.c1; c <= rect.c2; c++) cells.push([pageRows[p], c])
+    }
+    dispatch({ type: 'setMarks', cells, color })
+  }
+
+  // Alt+1~5: 강조 색 칠하기, Alt+0: 강조 지우기.
+  // 행 번호를 클릭하면 셀에서 포커스가 빠지므로 창 전체에서 키를 받는다.
+  const applyMarkRef = useRef(applyMark)
+  useLayoutEffect(() => {
+    applyMarkRef.current = applyMark
+  })
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[0-5]$/.test(e.code)) return
+      if (document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      const n = Number(e.code.slice(5))
+      applyMarkRef.current(n === 0 ? '' : MARK_COLORS[n - 1].id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Enter: 아래 칸 / Shift+Enter: 위 칸 / Alt+Enter: 셀 안 줄바꿈 / Esc: 편집 끝내기
   // (행 컴포넌트 memo 가 유지되도록 참조가 바뀌지 않는 함수로 만든다)
@@ -71,6 +160,36 @@ export function DataGrid({ headers, rows, baseline, query, dispatch }: Props) {
 
   return (
     <div className="grid-wrap">
+      <div className="mark-bar">
+        <span className="mark-bar-label">강조</span>
+        {MARK_COLORS.map((m, i) => (
+          <button
+            key={m.id}
+            className={`swatch mark-${m.id}`}
+            title={`${m.label} (Alt+${i + 1})`}
+            aria-label={`${m.label}으로 강조`}
+            disabled={!selectedCount}
+            // 버튼을 눌러도 편집 중인 셀의 포커스가 유지되게
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyMark(m.id)}
+          />
+        ))}
+        <button
+          className="btn small"
+          title="강조 지우기 (Alt+0)"
+          disabled={!selectedCount}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyMark('')}
+        >
+          지우기
+        </button>
+        <span className="muted small">
+          {selectedCount > 1
+            ? `${selectedCount.toLocaleString()}개 셀 선택됨`
+            : 'Shift+클릭으로 범위 선택 · 행 번호 클릭으로 행 선택'}
+        </span>
+      </div>
+
       <div className="grid-scroll" ref={container}>
         <table className="grid">
           <thead>
@@ -107,18 +226,28 @@ export function DataGrid({ headers, rows, baseline, query, dispatch }: Props) {
             </tr>
           </thead>
           <tbody>
-            {pageRows.map((rowIndex, pos) => (
-              <GridRow
-                key={rowIndex}
-                pos={pos}
-                rowIndex={rowIndex}
-                row={rows[rowIndex]}
-                baseRow={baseline ? (baseline.rows[rowIndex] ?? null) : undefined}
-                baseWidth={baseHeaders?.length ?? 0}
-                dispatch={dispatch}
-                onKeyDown={onCellKeyDown}
-              />
-            ))}
+            {pageRows.map((rowIndex, pos) => {
+              const inSel = !!rect && pos >= rect.r1 && pos <= rect.r2
+              return (
+                <GridRow
+                  key={rowIndex}
+                  pos={pos}
+                  rowIndex={rowIndex}
+                  row={rows[rowIndex]}
+                  marks={marks[rowIndex]}
+                  baseRow={baseline ? (baseline.rows[rowIndex] ?? null) : undefined}
+                  baseMarks={baseline?.marks[rowIndex]}
+                  baseWidth={baseHeaders?.length ?? 0}
+                  selFrom={inSel ? rect.c1 : -1}
+                  selTo={inSel ? rect.c2 : -1}
+                  dispatch={dispatch}
+                  onKeyDown={onCellKeyDown}
+                  onCellFocus={onCellFocus}
+                  onCellMouseDown={onCellMouseDown}
+                  onRowSelect={onRowSelect}
+                />
+              )
+            })}
           </tbody>
         </table>
         {visible.length === 0 && (
@@ -156,40 +285,68 @@ interface RowProps {
   pos: number
   rowIndex: number
   row: string[]
+  marks: string[]
   /** undefined: 비교 대상 없음 / null: 비교 대상에 없는 새 행 */
   baseRow: string[] | null | undefined
+  baseMarks: string[] | undefined
   baseWidth: number
+  /** 이 행에서 선택된 열 범위. 선택되지 않았으면 -1 */
+  selFrom: number
+  selTo: number
   dispatch: Dispatch<TableAction>
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void
+  onCellFocus: (pos: number, col: number) => void
+  onCellMouseDown: (e: MouseEvent, pos: number, col: number) => void
+  onRowSelect: (e: MouseEvent, pos: number) => void
 }
 
-const GridRow = memo(function GridRow({ pos, rowIndex, row, baseRow, baseWidth, dispatch, onKeyDown }: RowProps) {
+const GridRow = memo(function GridRow(p: RowProps) {
+  const { pos, rowIndex, row, marks, baseRow, baseMarks, dispatch } = p
+
+  // 비교 대상과 값 또는 강조 색이 다르면 "바뀐 셀"
   const changed = (c: number) =>
-    baseRow === undefined ? false : baseRow === null || c >= baseWidth || baseRow[c] !== row[c]
+    baseRow === undefined
+      ? false
+      : baseRow === null || c >= p.baseWidth || baseRow[c] !== row[c] || (baseMarks?.[c] ?? '') !== marks[c]
+
+  const cellClass = (c: number) =>
+    [marks[c] && `mark-${marks[c]}`, changed(c) && 'changed', p.selFrom >= 0 && c >= p.selFrom && c <= p.selTo && 'selected']
+      .filter(Boolean)
+      .join(' ') || undefined
 
   return (
-    <tr className={baseRow === null ? 'new-row' : undefined}>
-      <td className="rownum">
+    <tr>
+      <td
+        className={`rownum${baseRow === null ? ' new' : ''}`}
+        title="클릭: 행 선택"
+        onClick={(e) => p.onRowSelect(e, pos)}
+      >
         <span className="rownum-label">{rowIndex + 1}</span>
         <span className="row-actions">
           <button
             className="icon-btn"
             title="아래에 행 삽입"
-            onClick={() => dispatch({ type: 'insertRow', at: rowIndex + 1 })}
+            onClick={(e) => {
+              e.stopPropagation()
+              dispatch({ type: 'insertRow', at: rowIndex + 1 })
+            }}
           >
             +
           </button>
           <button
             className="icon-btn danger"
             title="행 삭제"
-            onClick={() => dispatch({ type: 'deleteRow', row: rowIndex })}
+            onClick={(e) => {
+              e.stopPropagation()
+              dispatch({ type: 'deleteRow', row: rowIndex })
+            }}
           >
             ×
           </button>
         </span>
       </td>
       {row.map((value, c) => (
-        <td key={c} className={changed(c) ? 'changed' : undefined}>
+        <td key={c} className={cellClass(c)}>
           <textarea
             className="cell"
             rows={1}
@@ -199,7 +356,9 @@ const GridRow = memo(function GridRow({ pos, rowIndex, row, baseRow, baseWidth, 
             data-row={rowIndex}
             data-col={c}
             onChange={(e) => dispatch({ type: 'editCell', row: rowIndex, col: c, value: e.target.value })}
-            onKeyDown={onKeyDown}
+            onKeyDown={p.onKeyDown}
+            onFocus={() => p.onCellFocus(pos, c)}
+            onMouseDown={(e) => p.onCellMouseDown(e, pos, c)}
           />
         </td>
       ))}

@@ -34,5 +34,6 @@ export function summaryChips(s: DiffSummary): string[] {
   if (s.rows_removed) chips.push(`행 −${s.rows_removed}`)
   if (s.cols_added) chips.push(`열 +${s.cols_added}`)
   if (s.cols_removed) chips.push(`열 −${s.cols_removed}`)
+  if (s.marks_changed) chips.push(`강조 ${s.marks_changed}개 변경`)
   return chips
 }

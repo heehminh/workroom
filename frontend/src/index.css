@@ -12,7 +12,14 @@
   --danger: #d23f3f;
   --changed: #fff4c2;
   --changed-border: #e8c84a;
-  --new-row: #eaf7ee;
+  --changed-mark: #e8590c;
+  --new-row: #2f9e57;
+  --selected: rgb(47 111 222 / 0.16);
+  --mark-yellow: #fff3a3;
+  --mark-green: #c9f0d3;
+  --mark-blue: #cfe2ff;
+  --mark-red: #ffd2d2;
+  --mark-purple: #e6d8ff;
   --warn-bg: #fff1dc;
   --warn-text: #94570a;
   --shadow: 0 8px 28px rgb(16 24 40 / 0.14);
@@ -41,7 +48,14 @@
     --danger: #ef6b6b;
     --changed: #4a3f12;
     --changed-border: #9a8226;
-    --new-row: #17311f;
+    --changed-mark: #ff8a3d;
+    --new-row: #4cc27a;
+    --selected: rgb(91 143 240 / 0.28);
+    --mark-yellow: #5c4f12;
+    --mark-green: #1d4a2c;
+    --mark-blue: #1d3a66;
+    --mark-red: #5e2424;
+    --mark-purple: #3f2d66;
     --warn-bg: #3d2e14;
     --warn-text: #f0b562;
     --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
@@ -371,6 +385,7 @@ th:hover .th-inner .icon-btn {
 }
 
 .rownum {
+  cursor: pointer;
   position: sticky;
   left: 0;
   z-index: 1;
@@ -419,15 +434,78 @@ tr:hover .row-actions {
 .header-input:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* 모서리 표시의 기준 위치. th 는 sticky 라서 따로 지정하지 않아도 된다. */
+.grid td.changed {
+  position: relative;
+}
+.grid td.changed::after,
+.grid th.changed::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-style: solid;
+  border-width: 0 8px 8px 0;
+  border-color: transparent var(--changed-mark) transparent transparent;
+  pointer-events: none;
+}
+.rownum.new {
+  box-shadow: inset 3px 0 0 var(--new-row);
+}
+
+/* 사용자 강조 색 */
+.mark-yellow {
+  background-color: var(--mark-yellow) !important;
+}
+.mark-green {
+  background-color: var(--mark-green) !important;
+}
+.mark-blue {
+  background-color: var(--mark-blue) !important;
+}
+.mark-red {
+  background-color: var(--mark-red) !important;
+}
+.mark-purple {
+  background-color: var(--mark-purple) !important;
+}
+
+/* 선택된 셀: 강조 색 위에 파란 막을 덧씌운다 */
+.grid td.selected {
+  background-image: linear-gradient(var(--selected), var(--selected));
+}
+
+/* 강조 팔레트 */
+.mark-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.grid td.changed,
-.grid th.changed {
-  background: var(--changed);
-  box-shadow: inset 0 0 0 1px var(--changed-border);
+.mark-bar-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
 }
-.grid tr.new-row td:not(.rownum) {
-  background: var(--new-row);
+.swatch {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+}
+.swatch:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+.swatch:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .add-col {
   min-width: 36px;

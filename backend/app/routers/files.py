@@ -46,7 +46,7 @@ def get_file(file_id: int, conn: sqlite3.Connection = Depends(get_db)):
 
 @router.put("/{file_id}/draft", response_model=FileSummary)
 def save_draft(file_id: int, body: TableData, conn: sqlite3.Connection = Depends(get_db)):
-    if not repo.save_draft(conn, file_id, body.headers, body.rows):
+    if not repo.save_draft(conn, file_id, body.headers, body.rows, body.marks):
         raise HTTPException(404, "파일을 찾을 수 없습니다.")
     return _require_file(conn, file_id)
 

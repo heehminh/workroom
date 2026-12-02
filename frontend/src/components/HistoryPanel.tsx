@@ -15,7 +15,8 @@ export function HistoryPanel({ versions, compareId, onCompare, onRestore, onDele
     <aside className="history">
       <h2 className="section-title">편집 기록</h2>
       <p className="muted small">
-        강조 표시된 셀은 {compareId === null ? '마지막으로 저장한 버전' : '선택한 버전'}과 다른 부분입니다.
+        모서리에 주황색 표시가 있는 셀은 {compareId === null ? '마지막으로 저장한 버전' : '선택한 버전'}과 다른
+        부분입니다.
       </p>
       <ol className="version-list">
         {versions.map((v, i) => {

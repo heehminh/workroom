@@ -42,6 +42,11 @@ MIGRATIONS: list[str] = [
 
     CREATE INDEX idx_versions_file ON versions(file_id, version_no DESC);
     """,
+    # 2: 셀 강조 색 (rows 와 같은 모양의 JSON 2차원 배열, '' = 강조 없음)
+    """
+    ALTER TABLE files    ADD COLUMN marks TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE versions ADD COLUMN marks TEXT NOT NULL DEFAULT '[]';
+    """,
 ]
 
 
