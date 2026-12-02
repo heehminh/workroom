@@ -5,10 +5,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type Dispatch,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { useGridLayout } from '../hooks/useGridLayout'
+import { indexAfterMove } from '../lib/array'
 import type { TableAction } from '../hooks/useTable'
 import { parseTsv, toTsv } from '../lib/clipboard'
 import { computeView, isActiveFilter, sortIndices, type ColumnFilter, type SortSpec } from '../lib/view'
@@ -38,10 +42,18 @@ interface Props {
   baseline: TableData | null
   query: string
   dispatch: Dispatch<TableAction>
+  /** 열 너비·첫 열 고정 설정을 기억할 localStorage 키 (파일마다 다르게) */
+  layoutKey: string
 }
 
-export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Props) {
+/** 너비를 정한 열의 스타일. 정하지 않았으면 내용에 맞춘다 */
+function widthStyle(width: number | null | undefined): CSSProperties | undefined {
+  return width ? { width, minWidth: width, maxWidth: width } : undefined
+}
+
+export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layoutKey }: Props) {
   const container = useRef<HTMLDivElement>(null)
+  const { layout, setWidth, removeColumn, moveColumn: moveLayoutColumn, setFreeze } = useGridLayout(layoutKey)
 
   // ---- 열 필터와 정렬 (보기만 바꾼다. "정렬 적용"을 눌러야 데이터 순서가 바뀐다)
   const [filters, setFilters] = useState<Record<number, ColumnFilter>>({})
@@ -78,6 +90,43 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
   const setPage = (p: number) => setPaging({ spec: viewSpec, page: p })
 
   const closeFilter = useCallback(() => setFilterEdit(null), [])
+
+  // ---- 열 구조 바꾸기 (너비·정렬·필터도 함께 맞춘다)
+  const deleteColumn = (c: number) => {
+    const hasData = rows.some((r) => r[c] !== '')
+    if (hasData && !confirm(`'${headers[c] || `${c + 1}번째 열`}' 열을 삭제할까요?`)) return
+    dispatch({ type: 'deleteColumn', col: c })
+    removeColumn(c)
+  }
+
+  const moveColumn = (from: number, to: number) => {
+    if (to < 0 || to >= headers.length) return
+    dispatch({ type: 'moveColumn', from, to })
+    moveLayoutColumn(from, to, headers.length)
+    setFilters((all) => {
+      const next: Record<number, ColumnFilter> = {}
+      for (const [col, f] of Object.entries(all)) next[indexAfterMove(Number(col), from, to)] = f
+      return next
+    })
+    setSort((s) => s && { ...s, col: indexAfterMove(s.col, from, to) })
+    setSel(null)
+  }
+
+  // 머리글 오른쪽 경계를 끌어서 너비 조절
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>, col: number) => {
+    e.preventDefault()
+    const handle = e.currentTarget
+    const startX = e.clientX
+    const startWidth = (handle.parentElement as HTMLElement).getBoundingClientRect().width
+    handle.setPointerCapture(e.pointerId)
+    const onMove = (ev: PointerEvent) => setWidth(col, startWidth + ev.clientX - startX)
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove)
+      handle.removeEventListener('pointerup', onUp)
+    }
+    handle.addEventListener('pointermove', onMove)
+    handle.addEventListener('pointerup', onUp)
+  }
 
   const cycleSort = (col: number) =>
     setSort((s) => (s?.col !== col ? { col, dir: 'asc' } : s.dir === 'asc' ? { col, dir: 'desc' } : null))
@@ -295,11 +344,14 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
         >
           지우기
         </button>
-        <span className="muted small">
+        <span className="muted small mark-bar-hint">
           {selectedCount > 1
             ? `${selectedCount.toLocaleString()}개 셀 선택됨`
             : 'Shift+클릭으로 범위 선택 · 행 번호 클릭으로 행 선택 · Ctrl+C/X/V 로 범위 복사·붙여넣기'}
         </span>
+        <label className="freeze-toggle small" title="가로로 스크롤해도 첫 번째 열이 보이게 고정">
+          <input type="checkbox" checked={layout.freeze} onChange={(e) => setFreeze(e.target.checked)} /> 첫 열 고정
+        </label>
       </div>
 
       {(sort || activeFilterCount > 0) && (
@@ -340,7 +392,11 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
             <tr>
               <th className="rownum corner">#</th>
               {headers.map((h, c) => (
-                <th key={c} className={isHeaderChanged(c) ? 'changed' : undefined}>
+                <th
+                  key={c}
+                  className={[isHeaderChanged(c) && 'changed', layout.freeze && c === 0 && 'frozen'].filter(Boolean).join(' ') || undefined}
+                  style={widthStyle(layout.widths[c])}
+                >
                   <div className="th-inner">
                     <input
                       className="header-input"
@@ -367,18 +423,41 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
                     >
                       ⏷
                     </button>
-                    <button
-                      className="icon-btn danger"
-                      title="열 삭제"
-                      onClick={() => {
-                        const hasData = rows.some((r) => r[c] !== '')
-                        if (!hasData || confirm(`'${h || `${c + 1}번째 열`}' 열을 삭제할까요?`))
-                          dispatch({ type: 'deleteColumn', col: c })
-                      }}
-                    >
-                      ×
-                    </button>
+                    <span className="col-tools">
+                      <button
+                        className="icon-btn"
+                        title="왼쪽으로 옮기기"
+                        aria-label={`${h || c + 1} 열 왼쪽으로`}
+                        disabled={c === 0}
+                        onClick={() => moveColumn(c, c - 1)}
+                      >
+                        ‹
+                      </button>
+                      <button
+                        className="icon-btn"
+                        title="오른쪽으로 옮기기"
+                        aria-label={`${h || c + 1} 열 오른쪽으로`}
+                        disabled={c === headers.length - 1}
+                        onClick={() => moveColumn(c, c + 1)}
+                      >
+                        ›
+                      </button>
+                      <button
+                        className="icon-btn danger"
+                        title="열 삭제"
+                        aria-label={`${h || c + 1} 열 삭제`}
+                        onClick={() => deleteColumn(c)}
+                      >
+                        ×
+                      </button>
+                    </span>
                   </div>
+                  <div
+                    className="col-resizer"
+                    title="끌어서 너비 조절 · 더블클릭하면 자동 너비"
+                    onPointerDown={(e) => startResize(e, c)}
+                    onDoubleClick={() => setWidth(c, null)}
+                  />
                 </th>
               ))}
               <th className="add-col">
@@ -403,6 +482,8 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
                   baseWidth={baseHeaders?.length ?? 0}
                   selFrom={inSel ? rect.c1 : -1}
                   selTo={inSel ? rect.c2 : -1}
+                  widths={layout.widths}
+                  freeze={layout.freeze}
                   dispatch={dispatch}
                   onKeyDown={onCellKeyDown}
                   onCellFocus={onCellFocus}
@@ -481,6 +562,8 @@ interface RowProps {
   /** 이 행에서 선택된 열 범위. 선택되지 않았으면 -1 */
   selFrom: number
   selTo: number
+  widths: (number | null)[]
+  freeze: boolean
   dispatch: Dispatch<TableAction>
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void
   onCellFocus: (pos: number, col: number) => void
@@ -498,7 +581,12 @@ const GridRow = memo(function GridRow(p: RowProps) {
       : baseRow === null || c >= p.baseWidth || baseRow[c] !== row[c] || (baseMarks?.[c] ?? '') !== marks[c]
 
   const cellClass = (c: number) =>
-    [marks[c] && `mark-${marks[c]}`, changed(c) && 'changed', p.selFrom >= 0 && c >= p.selFrom && c <= p.selTo && 'selected']
+    [
+      marks[c] && `mark-${marks[c]}`,
+      changed(c) && 'changed',
+      p.selFrom >= 0 && c >= p.selFrom && c <= p.selTo && 'selected',
+      p.freeze && c === 0 && 'frozen',
+    ]
       .filter(Boolean)
       .join(' ') || undefined
 
@@ -537,6 +625,7 @@ const GridRow = memo(function GridRow(p: RowProps) {
         <td key={c} className={cellClass(c)}>
           <textarea
             className="cell"
+            style={widthStyle(p.widths[c])}
             rows={1}
             spellCheck={false}
             value={value}

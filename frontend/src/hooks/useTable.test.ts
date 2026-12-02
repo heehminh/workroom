@@ -135,3 +135,22 @@ describe('행 순서 바꾸기', () => {
     expect(run({ type: 'reorderRows', order: [0, 1] }).past).toHaveLength(0)
   })
 })
+
+describe('열 이동', () => {
+  it('moveColumn 은 머리글·값·강조 색을 함께 옮기고 되돌릴 수 있다', () => {
+    let h = run({ type: 'setMarks', cells: [[0, 0]], color: 'blue' }, { type: 'moveColumn', from: 0, to: 1 })
+    expect(h.present.headers).toEqual(['b', 'a'])
+    expect(h.present.rows).toEqual([
+      ['2', '1'],
+      ['4', '3'],
+    ])
+    expect(h.present.marks[0]).toEqual(['', 'blue'])
+    h = tableReducer(h, { type: 'undo' })
+    expect(h.present.headers).toEqual(['a', 'b'])
+  })
+
+  it('범위를 벗어나거나 제자리면 무시', () => {
+    expect(run({ type: 'moveColumn', from: 0, to: 5 }).past).toHaveLength(0)
+    expect(run({ type: 'moveColumn', from: 1, to: 1 }).past).toHaveLength(0)
+  })
+})

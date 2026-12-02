@@ -1,4 +1,5 @@
 import { useReducer } from 'react'
+import { moveItem } from '../lib/array'
 import type { MarkColor } from '../lib/marks'
 import type { TableData } from '../types'
 
@@ -23,6 +24,8 @@ export type TableAction =
   | { type: 'pasteBlock'; rows: number[]; col: number; values: string[][] }
   /** 행 순서를 바꾼다 (정렬 적용). order: 새 순서대로 늘어놓은 기존 행 번호 (모든 행이 한 번씩) */
   | { type: 'reorderRows'; order: number[] }
+  /** 열 하나를 from 위치에서 to 위치로 옮긴다 (값·강조 색 함께) */
+  | { type: 'moveColumn'; from: number; to: number }
 
 /** 편집 기록(실행 취소용)까지 포함한 표 상태 */
 export interface TableHistory {
@@ -144,6 +147,16 @@ export function applyEdit(state: TableData, action: TableAction): TableData {
         })
       })
       return { headers: next.headers, rows, marks }
+    }
+    case 'moveColumn': {
+      const { from, to } = action
+      const width = state.headers.length
+      if (from === to || from < 0 || to < 0 || from >= width || to >= width) return state
+      return {
+        headers: moveItem(state.headers, from, to),
+        rows: state.rows.map((r) => moveItem(r, from, to)),
+        marks: state.marks.map((r) => moveItem(r, from, to)),
+      }
     }
     case 'reorderRows': {
       if (action.order.length !== state.rows.length || action.order.every((r, i) => r === i)) return state

@@ -33,7 +33,8 @@ export function CsvEditor({ active }: { active: boolean }) {
   const [loadSeq, setLoadSeq] = useState(0)
   const [saveOpen, setSaveOpen] = useState(false)
   const [replaceOpen, setReplaceOpen] = useState(false)
-  const [showHistory, setShowHistory] = useState(true)
+  // 좁은 화면에서는 기록 패널이 표 위에 겹쳐 뜨므로 처음엔 닫아 둔다 (index.css 의 1100px 기준과 같게)
+  const [showHistory, setShowHistory] = useState(() => window.innerWidth > 1100)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const { notify, fail, toastElement } = useToast()
@@ -321,6 +322,7 @@ export function CsvEditor({ active }: { active: boolean }) {
               baseline={compare ?? latest}
               query={query}
               dispatch={edit}
+              layoutKey={`csv-viewer:layout:${current.id}`}
             />
           </>
         ) : (
