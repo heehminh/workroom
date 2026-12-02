@@ -59,3 +59,52 @@ def test_default_name_and_validation(client):
     assert d["name"] == "제목 없는 문서" and d["content"] == ""
     assert client.put(f"/api/docs/{d['id']}/draft", json={}).status_code == 422
     assert client.put("/api/docs/9999/draft", json={"content": ""}).status_code == 404
+
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+RICH = (
+    '<h1 style="text-align: center">주간 회의</h1>'
+    '<p>오늘 <strong>핵심</strong> <em>기울임</em> <u>밑줄</u> <s>취소</s> <mark>형광</mark> '
+    '<a href="https://example.com">링크</a><br>둘째 줄</p>'
+    "<ul><li><p>첫째</p></li><li><p>둘째</p></li></ul>"
+    "<blockquote><p>인용문</p></blockquote><pre><code>a = 1\nb = 2</code></pre><hr>"
+    '<table><tbody><tr><th><p>항목</p></th><th colspan="2"><p>값</p></th></tr>'
+    "<tr><td><p>a</p></td><td><p>b</p></td><td><p>c</p></td></tr></tbody></table>"
+    '<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">'
+)
+
+
+def test_export_then_import_docx_roundtrip(client):
+    d = create(client, "회의록", RICH)
+    res = client.get(f"/api/docs/{d['id']}/export")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == DOCX
+    assert "filename*=UTF-8''%ED%9A%8C%EC%9D%98%EB%A1%9D.docx" in res.headers["content-disposition"]
+
+    # 내보낸 파일을 다시 가져오면 서식이 살아 있다
+    imp = client.post("/api/docs/import", files={"file": ("회의록 사본.docx", res.content, DOCX)})
+    assert imp.status_code == 201, imp.text
+    doc = imp.json()
+    assert doc["name"] == "회의록 사본"
+    html = doc["content"]
+    for part in ("<h1>주간 회의</h1>", "<strong>핵심</strong>", "<em>기울임</em>", "<u>밑줄</u>", "<s>취소</s>",
+                 "<mark>형광</mark>", 'href="https://example.com"', "<li>첫째</li>", "<blockquote>",
+                 'colspan="2"', "data:image/png;base64,"):
+        assert part in html, (part, html)
+    versions = client.get(f"/api/docs/{doc['id']}/versions").json()
+    assert versions[0]["kind"] == "import" and versions[0]["note"] == "회의록 사본.docx에서 가져옴"
+
+
+def test_version_export_and_bad_import(client):
+    d = create(client, "기록", "<p>처음</p>")
+    v1 = client.get(f"/api/docs/{d['id']}/versions").json()[0]
+    client.put(f"/api/docs/{d['id']}/draft", json={"content": "<p>나중</p>"})
+    res = client.get(f"/api/doc-versions/{v1['id']}/export")
+    assert res.status_code == 200 and "v1.docx" in res.headers["content-disposition"]
+    imp = client.post("/api/docs/import", files={"file": ("x.docx", res.content, DOCX)}).json()
+    assert "처음" in imp["content"] and "나중" not in imp["content"]
+
+    assert client.post("/api/docs/import", files={"file": ("a.doc", b"old", "application/msword")}).status_code == 400
+    bad = client.post("/api/docs/import", files={"file": ("a.docx", b"not a zip", DOCX)})
+    assert bad.status_code == 400 and "읽을 수 없습니다" in bad.json()["detail"]
+    assert client.get("/api/docs/9999/export").status_code == 404

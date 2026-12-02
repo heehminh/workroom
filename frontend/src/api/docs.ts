@@ -12,6 +12,13 @@ export const docsApi = {
   get: (id: number) => request<DocDetail>(`/api/docs/${id}`),
   create: (name?: string, content = '') => request<DocDetail>('/api/docs', json('POST', { name, content })),
   saveDraft: (id: number, content: string) => request<DocSummary>(`/api/docs/${id}/draft`, json('PUT', { content })),
+  importDocx: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<DocDetail>('/api/docs/import', { method: 'POST', body: form })
+  },
+  exportUrl: (id: number) => `/api/docs/${id}/export`,
+  versionExportUrl: (vid: number) => `/api/doc-versions/${vid}/export`,
   rename: (id: number, name: string) => request<DocSummary>(`/api/docs/${id}`, json('PATCH', { name })),
   remove: (id: number) => request<void>(`/api/docs/${id}`, { method: 'DELETE' }),
 

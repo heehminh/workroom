@@ -103,6 +103,9 @@ export function DocsPage({ active }: { active: boolean }) {
   const [versionsSeq, setVersionsSeq] = useState(0)
   const [preview, setPreview] = useState<DocVersionDetail | null>(null)
   const [saveOpen, setSaveOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const importInput = useRef<HTMLInputElement>(null)
   const triedLast = useRef(false)
   const { notify, fail, toastElement } = useToast()
 
@@ -175,6 +178,39 @@ export function DocsPage({ active }: { active: boolean }) {
       const doc = await docsApi.create()
       load(doc)
       refreshDocs()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const importDocx = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.docx')) {
+      notify('Word(.docx) 파일만 가져올 수 있습니다.', 'error')
+      return
+    }
+    setImporting(true)
+    try {
+      await autosave.flush()
+      const doc = await docsApi.importDocx(file)
+      load(doc)
+      refreshDocs()
+      notify(`'${file.name}'을(를) 가져왔습니다.`)
+    } catch (e) {
+      fail(e)
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  /** 지금 화면의 내용이 서버에 저장된 뒤 Word 파일로 내려받는다 */
+  const downloadDocx = async () => {
+    if (!current) return
+    try {
+      await autosave.flush()
+      const a = document.createElement('a')
+      a.href = docsApi.exportUrl(current.id)
+      a.download = ''
+      a.click()
     } catch (e) {
       fail(e)
     }
@@ -275,11 +311,45 @@ export function DocsPage({ active }: { active: boolean }) {
   const summary = current ? docs.find((d) => d.id === current.id) : undefined
 
   return (
-    <div className={`app docs ${showHistory && current ? 'with-history' : ''}`} hidden={!active}>
+    <div
+      className={`app docs ${showHistory && current ? 'with-history' : ''}`}
+      hidden={!active}
+      // 창 어디든 .docx 를 끌어다 놓으면 가져오기
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return
+        e.preventDefault()
+        setDragging(false)
+        void importDocx(e.dataTransfer.files[0])
+      }}
+    >
       <aside className="sidebar">
         <button className="btn primary block" onClick={createDoc}>
           새 문서
         </button>
+        <button
+          className="btn block"
+          disabled={importing}
+          title="Word(.docx) 파일로 새 문서 만들기. 창에 끌어다 놓아도 됩니다."
+          onClick={() => importInput.current?.click()}
+        >
+          {importing ? '가져오는 중…' : 'Word 가져오기'}
+        </button>
+        <input
+          ref={importInput}
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) void importDocx(file)
+            e.target.value = ''
+          }}
+        />
         <h2 className="section-title">문서</h2>
         {docs.length === 0 ? (
           <p className="muted small">아직 문서가 없습니다.</p>
@@ -325,6 +395,9 @@ export function DocsPage({ active }: { active: boolean }) {
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
+                <button className="btn" onClick={() => void downloadDocx()} title="지금 내용을 Word(.docx) 파일로 내려받기">
+                  Word로 다운로드
+                </button>
                 <button className="btn primary" onClick={() => setSaveOpen(true)} title="Ctrl+S">
                   버전 저장
                 </button>
@@ -337,9 +410,15 @@ export function DocsPage({ active }: { active: boolean }) {
             <div className="empty-box">
               <h1>문서</h1>
               <p className="muted">서식 있는 글을 쓰고, 자동 저장과 버전 기록으로 지킵니다.</p>
-              <button className="btn primary" onClick={createDoc}>
-                새 문서 만들기
-              </button>
+              <p className="muted small">Word(.docx) 파일을 이 창에 끌어다 놓으면 가져옵니다.</p>
+              <div className="empty-actions">
+                <button className="btn primary" onClick={createDoc}>
+                  새 문서 만들기
+                </button>
+                <button className="btn" onClick={() => importInput.current?.click()}>
+                  Word 가져오기
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -377,6 +456,9 @@ export function DocsPage({ active }: { active: boolean }) {
                     <button className="btn small" onClick={() => void restoreVersion(v)}>
                       복원
                     </button>
+                    <a className="btn small" href={docsApi.versionExportUrl(v.id)} download title="이 버전을 Word(.docx)로">
+                      다운로드
+                    </a>
                     <button className="btn small danger" onClick={() => void deleteVersion(v)}>
                       삭제
                     </button>
@@ -390,6 +472,10 @@ export function DocsPage({ active }: { active: boolean }) {
 
       <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
       <PreviewDialog version={preview} onClose={() => setPreview(null)} onRestore={(v) => void restoreVersion(v)} />
+      {dragging && (
+        <div className="drop-overlay" onDragLeave={() => setDragging(false)}>Word(.docx) 파일을 놓으면 새 문서로 가져옵니다
+        </div>
+      )}
       {toastElement}
     </div>
   )

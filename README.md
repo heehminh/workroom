@@ -43,6 +43,12 @@ CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집�
 - 표 편집과 같은 방식: 쓰는 대로 **자동 저장**, `버전 저장`(Ctrl+S)으로 기록을 남기고 `기록`에서 **보기 / 복원 / 삭제**
 - 아래쪽에 글자 수(공백 제외 / 포함)와 단어 수. 다시 열면 마지막으로 보던 문서가 열린다
 - 지우면 휴지통으로 가고, 백업에도 포함된다
+- **Word(.docx) 가져오기**: `Word 가져오기` 버튼 또는 창에 끌어다 놓기 → 새 문서로 (기록에 `가져옴` 버전)
+  - 제목·굵게·기울임·밑줄·취소선·형광펜·링크·목록·인용·표(병합 칸 포함)·그림을 가져온다
+  - 정렬, 글꼴·글자 크기·색, 머리글/바닥글, 각주, 목록 들여쓰기 단계는 가져오지 않는다 (mammoth 한계)
+  - `.doc`(옛 형식)은 안 된다. Word 에서 `.docx` 로 다시 저장해서 올릴 것
+- **Word로 다운로드**: 지금 내용을 `.docx` 로 (기록의 각 버전도 `다운로드` 가능). 글꼴은 맑은 고딕,
+  WEBP·SVG 그림은 Word 가 못 넣어서 `[그림 이름]` 글자로 바뀐다
 
 ## 파일 보관함
 
@@ -181,6 +187,7 @@ backend/
     table.py         강조 색 목록, marks 모양 맞추기
     blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
     docs_repo.py     문서 SQL (문서/버전, 글자 수 계산)
+    docx_io.py       Word 가져오기(mammoth) / 내보내기(python-docx, 편집기 HTML → docx)
     vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
@@ -242,6 +249,9 @@ frontend/
 | GET | `/api/versions/{id}/export` | 그 버전을 CSV로 다운로드 |
 | GET | `/api/docs` | 문서 목록 |
 | POST | `/api/docs` | 새 문서 `{name?, content?}` → v1 생성 |
+| POST | `/api/docs/import` | Word(.docx) 가져오기 (multipart `file`) → 새 문서 |
+| GET | `/api/docs/{id}/export` | 현재 본문을 .docx 로 다운로드 |
+| GET | `/api/doc-versions/{id}/export` | 그 버전을 .docx 로 다운로드 |
 | GET | `/api/docs/{id}` | 문서 + 현재 본문 |
 | PUT | `/api/docs/{id}/draft` | 본문 자동 저장 `{content}` |
 | PATCH | `/api/docs/{id}` | 이름 변경 `{name}` |
@@ -276,6 +286,8 @@ frontend/
   새 테스트 픽스처를 만들 때도 꼭 `backup_dir` 를 None 이나 tmp 폴더로 줄 것.
 - **DB 스키마 변경**: `backend/app/db.py` 의 `MIGRATIONS` 리스트 **끝에 새 SQL을 추가**한다. 기존 항목은 고치지 않는다.
   앱이 시작될 때 아직 적용되지 않은 것만 실행된다 (`PRAGMA user_version` 으로 추적).
+- **문서 편집기에 서식 추가**: `frontend/src/components/DocEditor.tsx` 에 확장·버튼을 넣고, Word 로도 나가게 하려면
+  `backend/app/docx_io.py` 의 `_Writer.inline` / `_Writer.block` 에 그 태그를 처리하는 코드를 넣는다.
 - **보관함 미리보기 형식 추가**: `backend/app/vault_repo.py` 의 `PREVIEWABLE_TYPES`. 스크립트를 실행할 수 있는 형식
   (HTML, SVG, XML 등)은 같은 주소에서 열리면 위험하므로 넣지 않는다.
 - **보관함 파일 지우기**: 버전·항목을 지울 때 다른 버전이 쓰지 않는 파일만 디스크에서 지운다

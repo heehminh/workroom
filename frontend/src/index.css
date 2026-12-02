@@ -1665,3 +1665,12 @@ button.tag-chip:hover {
     padding: 28px 20px;
   }
 }
+.docs .sidebar .btn.block + .btn.block {
+  margin-top: 6px;
+}
+.empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
