@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import { api } from '../api/client'
 import { DataGrid } from '../components/DataGrid'
 import { HistoryPanel } from '../components/HistoryPanel'
+import { ReplaceDialog } from '../components/ReplaceDialog'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { Sidebar } from '../components/Sidebar'
 import { Toolbar } from '../components/Toolbar'
 import { useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { useTable, type TableAction } from '../hooks/useTable'
+import { planReplace, type ReplaceOptions } from '../lib/replace'
 import type { FileDetail, FileSummary, TableData, VersionDetail, VersionSummary } from '../types'
 
 const LAST_FILE_KEY = 'csv-viewer:last-file'
@@ -30,6 +32,7 @@ export function CsvEditor({ active }: { active: boolean }) {
   const [query, setQuery] = useState('')
   const [loadSeq, setLoadSeq] = useState(0)
   const [saveOpen, setSaveOpen] = useState(false)
+  const [replaceOpen, setReplaceOpen] = useState(false)
   const [showHistory, setShowHistory] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -226,7 +229,7 @@ export function CsvEditor({ active }: { active: boolean }) {
   }
 
   // 단축키 (이 화면이 보일 때만)
-  //   Ctrl+S: 버전 저장
+  //   Ctrl+S: 버전 저장, Ctrl+H: 찾아 바꾸기
   //   Ctrl+Z: 실행 취소, Ctrl+Y / Ctrl+Shift+Z: 다시 실행
   //     표 밖의 입력칸(파일 이름, 검색)에서는 그 칸의 기본 동작을 그대로 둔다.
   useEffect(() => {
@@ -234,9 +237,9 @@ export function CsvEditor({ active }: { active: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
-      if (key === 's') {
+      if (key === 's' || key === 'h') {
         e.preventDefault()
-        if (current) setSaveOpen(true)
+        if (current && !document.querySelector('dialog[open]')) (key === 's' ? setSaveOpen : setReplaceOpen)(true)
         return
       }
       if (key !== 'z' && key !== 'y') return
@@ -247,6 +250,12 @@ export function CsvEditor({ active }: { active: boolean }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [active, current, edit])
+
+  const replaceAll = (opts: ReplaceOptions): number => {
+    const plan = planReplace(table.rows, opts)
+    if (plan.cells.length) edit({ type: 'setCells', cells: plan.cells })
+    return plan.occurrences
+  }
 
   // 창 어디든 CSV 파일을 끌어다 놓으면 업로드
   const dragProps = {
@@ -290,6 +299,7 @@ export function CsvEditor({ active }: { active: boolean }) {
               onRename={rename}
               onQuery={setQuery}
               onDownload={download}
+              onReplace={() => setReplaceOpen(true)}
               onSaveVersion={() => setSaveOpen(true)}
               onToggleHistory={() => setShowHistory((s) => !s)}
             />
@@ -338,6 +348,13 @@ export function CsvEditor({ active }: { active: boolean }) {
       )}
 
       <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
+      <ReplaceDialog
+        open={replaceOpen}
+        headers={table.headers}
+        rows={table.rows}
+        onClose={() => setReplaceOpen(false)}
+        onReplaceAll={replaceAll}
+      />
 
       {dragging && <div className="drop-overlay" onDragLeave={() => setDragging(false)}>여기에 놓으면 업로드합니다</div>}
       {toastElement}

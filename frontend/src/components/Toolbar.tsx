@@ -22,6 +22,7 @@ interface Props {
   onRename: (name: string) => void
   onQuery: (q: string) => void
   onDownload: () => void
+  onReplace: () => void
   onSaveVersion: () => void
   onToggleHistory: () => void
 }
@@ -83,6 +84,9 @@ export function Toolbar(p: Props) {
         {STATUS_TEXT[p.status]}
       </span>
       <div className="toolbar-actions">
+        <button className="btn" onClick={p.onReplace} title="찾아 바꾸기 (Ctrl+H)">
+          바꾸기
+        </button>
         <button className="btn" onClick={p.onToggleHistory} aria-pressed={p.showHistory}>
           기록
         </button>
