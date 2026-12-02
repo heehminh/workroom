@@ -226,7 +226,6 @@ frontend/
 | POST | `/api/versions/{id}/restore` | 그 버전으로 되돌리고 `restore` 버전 기록 |
 | DELETE | `/api/versions/{id}` | 버전 삭제 |
 | GET | `/api/versions/{id}/export` | 그 버전을 CSV로 다운로드 |
-
 | GET | `/api/vault/items?q=&tag=` | 보관함 목록 (`q`: 이름·메모·태그 검색, `tag`: 이 태그만) |
 | GET | `/api/vault/tags` | 태그와 붙은 파일 수 `[{tag, count}]` |
 | POST | `/api/vault/items` | 파일 올리기 (multipart `file`, 선택 `note`, `tags` 여러 개). 같은 이름이면 새 버전 (태그는 새 항목일 때만) |
@@ -237,12 +236,10 @@ frontend/
 | DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
 | GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 (용량은 휴지통 포함) |
-
 | GET | `/api/trash` | 휴지통 목록 `[{kind: file\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |
 | POST | `/api/trash/{kind}/{id}/restore` | 복원 → `{name}` |
 | DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |
 | DELETE | `/api/trash` | 휴지통 비우기 |
-
 | GET | `/api/backup` | 백업 상태 (폴더, 마지막 백업, 스냅샷 수, 마지막 오류) |
 | POST | `/api/backup` | 지금 백업 |
 
