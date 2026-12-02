@@ -21,9 +21,50 @@ def _version(row: sqlite3.Row | None) -> dict | None:
     return d
 
 
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 30
+
+
+def normalize_tags(tags: list[str]) -> list[str]:
+    """앞뒤 공백·# 제거, 연속 공백 하나로, 빈 것·중복(대소문자 무시) 제거, 개수·길이 제한"""
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in tags:
+        tag = " ".join(raw.strip().lstrip("#").split())[:MAX_TAG_LENGTH]
+        if tag and tag.casefold() not in seen:
+            seen.add(tag.casefold())
+            result.append(tag)
+    return result[:MAX_TAGS]
+
+
+def _tags(conn: sqlite3.Connection, item_id: int) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT tag FROM vault_tags WHERE item_id = ? ORDER BY tag COLLATE NOCASE", (item_id,)
+    )]
+
+
+def set_tags(conn: sqlite3.Connection, item_id: int, tags: list[str]) -> None:
+    """태그를 통째로 바꾼다 (트랜잭션 안에서 호출해도 됨)."""
+    conn.execute("DELETE FROM vault_tags WHERE item_id = ?", (item_id,))
+    conn.executemany(
+        "INSERT INTO vault_tags (item_id, tag) VALUES (?, ?)", [(item_id, t) for t in normalize_tags(tags)]
+    )
+
+
+def list_tags(conn: sqlite3.Connection) -> list[dict]:
+    """휴지통에 없는 항목에 붙은 태그와 개수 (이름순)"""
+    rows = conn.execute(
+        """SELECT MIN(t.tag) AS tag, COUNT(*) AS count FROM vault_tags t
+           JOIN vault_items i ON i.id = t.item_id AND i.deleted_at IS NULL
+           GROUP BY t.tag COLLATE NOCASE ORDER BY t.tag COLLATE NOCASE"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def _item(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     d = dict(row)
     d.pop("version_seq", None)
+    d["tags"] = _tags(conn, d["id"])
     d["latest"] = _version(conn.execute(
         f"SELECT {_VERSION_COLUMNS} FROM vault_versions WHERE item_id = ? ORDER BY version_no DESC LIMIT 1",
         (d["id"],),
@@ -37,14 +78,19 @@ _ITEM_COLUMNS = """
 """
 
 
-def list_items(conn: sqlite3.Connection, query: str = "") -> list[dict]:
+def list_items(conn: sqlite3.Connection, query: str = "", tag: str = "") -> list[dict]:
+    """query: 이름·메모·태그 검색 / tag: 이 태그가 붙은 항목만 (대소문자 무시)"""
     sql = f"SELECT {_ITEM_COLUMNS} FROM vault_items i WHERE i.deleted_at IS NULL"
     params: tuple = ()
     if query:
         # LIKE 의 특수문자(% _)는 글자 그대로 찾도록 이스케이프
         pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        sql += " AND (i.name LIKE ? ESCAPE '\\' OR i.note LIKE ? ESCAPE '\\')"
-        params = (pattern, pattern)
+        sql += """ AND (i.name LIKE ? ESCAPE '\\' OR i.note LIKE ? ESCAPE '\\'
+                   OR EXISTS (SELECT 1 FROM vault_tags t WHERE t.item_id = i.id AND t.tag LIKE ? ESCAPE '\\'))"""
+        params = (pattern, pattern, pattern)
+    if tag:
+        sql += " AND EXISTS (SELECT 1 FROM vault_tags t WHERE t.item_id = i.id AND t.tag = ?)"
+        params = (*params, tag)
     sql += " ORDER BY i.updated_at DESC, i.id DESC"
     return [_item(conn, r) for r in conn.execute(sql, params).fetchall()]
 
@@ -80,13 +126,15 @@ def get_version(conn: sqlite3.Connection, version_id: int) -> dict | None:
     ).fetchone())
 
 
-def create_item(conn: sqlite3.Connection, name: str, note: str = "") -> int:
+def create_item(conn: sqlite3.Connection, name: str, note: str = "", tags: list[str] | None = None) -> int:
     ts = now()
     with conn:
         cur = conn.execute(
             "INSERT INTO vault_items (name, note, created_at, updated_at) VALUES (?, ?, ?, ?)",
             (name, note, ts, ts),
         )
+        if tags:
+            set_tags(conn, cur.lastrowid, tags)
     return cur.lastrowid
 
 
@@ -107,7 +155,9 @@ def add_version(
     return cur.lastrowid
 
 
-def update_item(conn: sqlite3.Connection, item_id: int, *, name: str | None, note: str | None) -> bool:
+def update_item(
+    conn: sqlite3.Connection, item_id: int, *, name: str | None, note: str | None, tags: list[str] | None = None,
+) -> bool:
     sets, params = [], []
     if name is not None:
         sets.append("name = ?")
@@ -121,6 +171,8 @@ def update_item(conn: sqlite3.Connection, item_id: int, *, name: str | None, not
         cur = conn.execute(
             f"UPDATE vault_items SET {', '.join(sets)} WHERE id = ? AND deleted_at IS NULL", (*params, item_id)
         )
+        if cur.rowcount and tags is not None:
+            set_tags(conn, item_id, tags)
     return cur.rowcount > 0
 
 

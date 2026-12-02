@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { vaultApi } from '../api/vault'
+import { vaultApi, type VaultItemPatch } from '../api/vault'
 import { VaultDetail } from '../components/VaultDetail'
 import { errorMessage, useToast } from '../hooks/useToast'
 import { fileBadge, formatBytes, formatDateTime, formatRelative } from '../lib/format'
-import type { VaultItem, VaultItemDetail, VaultStats, VaultUploadResult, VaultVersion } from '../types'
+import type { VaultItem, VaultItemDetail, VaultStats, VaultTag, VaultUploadResult, VaultVersion } from '../types'
 
 interface UploadEntry {
   key: number
@@ -18,29 +18,40 @@ export function VaultPage({ active }: { active: boolean }) {
   const [items, setItems] = useState<VaultItem[]>([])
   const [stats, setStats] = useState<VaultStats | null>(null)
   const [query, setQuery] = useState('')
+  const [tags, setTags] = useState<VaultTag[]>([])
+  /** 목록을 이 태그로 거른다 ('' = 전체) */
+  const [tag, setTag] = useState('')
   const [detail, setDetail] = useState<VaultItemDetail | null>(null)
   const [uploads, setUploads] = useState<UploadEntry[]>([])
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const { notify, fail, toastElement } = useToast()
 
-  const queryRef = useRef(query)
+  const filterRef = useRef({ query, tag })
   useEffect(() => {
-    queryRef.current = query
+    filterRef.current = { query, tag }
   })
 
   const refresh = useCallback(async () => {
-    const [list, s] = await Promise.all([vaultApi.list(queryRef.current.trim()), vaultApi.stats()])
+    const allTags = await vaultApi.tags()
+    // 고른 태그가 더 이상 어느 파일에도 없으면 (태그를 지웠거나 파일을 지움) 전체 보기로
+    let current = filterRef.current.tag
+    if (current && !allTags.some((t) => t.tag.toLowerCase() === current.toLowerCase())) {
+      current = ''
+      setTag('')
+    }
+    const [list, s] = await Promise.all([vaultApi.list(filterRef.current.query.trim(), current), vaultApi.stats()])
+    setTags(allTags)
     setItems(list)
     setStats(s)
   }, [])
 
-  // 화면이 보일 때, 그리고 검색어가 바뀔 때 (입력이 멈추고 0.2초 뒤) 목록을 다시 읽는다
+  // 화면이 보일 때, 그리고 검색어·태그가 바뀔 때 (입력이 멈추고 0.2초 뒤) 목록을 다시 읽는다
   useEffect(() => {
     if (!active) return
     const t = window.setTimeout(() => refresh().catch(fail), 200)
     return () => window.clearTimeout(t)
-  }, [active, query, refresh, fail])
+  }, [active, query, tag, refresh, fail])
 
   const openDetail = useCallback(
     async (id: number) => {
@@ -63,6 +74,8 @@ export function VaultPage({ active }: { active: boolean }) {
       try {
         const result = await vaultApi.upload(file, {
           itemId,
+          // 태그로 거른 상태에서 올리면 새 파일에 그 태그를 붙인다
+          tags: tag ? [tag] : undefined,
           onProgress: (progress) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, progress } : x))),
         })
         results.push(result)
@@ -82,7 +95,7 @@ export function VaultPage({ active }: { active: boolean }) {
     if (results.length) notify(summarize(results))
   }
 
-  const update = async (patch: { name?: string; note?: string }) => {
+  const update = async (patch: VaultItemPatch) => {
     if (!detail) return
     try {
       await vaultApi.update(detail.id, patch)
@@ -145,7 +158,7 @@ export function VaultPage({ active }: { active: boolean }) {
           <input
             className="search"
             type="search"
-            placeholder="이름·메모 검색"
+            placeholder="이름·메모·태그 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -188,11 +201,35 @@ export function VaultPage({ active }: { active: boolean }) {
           </ul>
         )}
 
+        {tags.length > 0 && (
+          <div className="tag-bar" role="group" aria-label="태그로 거르기">
+            <button className={`tag-chip${tag === '' ? ' on' : ''}`} aria-pressed={tag === ''} onClick={() => setTag('')}>
+              전체
+            </button>
+            {tags.map((t) => {
+              const on = t.tag.toLowerCase() === tag.toLowerCase()
+              return (
+                <button
+                  key={t.tag}
+                  className={`tag-chip${on ? ' on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => setTag(on ? '' : t.tag)}
+                >
+                  #{t.tag} <span className="tag-count">{t.count}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         {items.length === 0 ? (
           <div className="empty">
             <div className="empty-box">
-              {query ? (
-                <p className="muted">'{query}'에 맞는 파일이 없습니다.</p>
+              {query || tag ? (
+                <p className="muted">
+                  {[tag && `#${tag} 태그`, query && `'${query}' 검색`].filter(Boolean).join(', ')}에 맞는 파일이
+                  없습니다.
+                </p>
               ) : (
                 <>
                   <h1>보관할 파일을 올려 주세요</h1>
@@ -230,6 +267,23 @@ export function VaultPage({ active }: { active: boolean }) {
                         <div className="vault-name-text">
                           <span className="file-name">{item.name}</span>
                           {item.note && <span className="muted small vault-note">{item.note}</span>}
+                          {item.tags.length > 0 && (
+                            <span className="item-tags">
+                              {item.tags.map((t) => (
+                                <button
+                                  key={t}
+                                  className="tag-chip small"
+                                  title={`#${t} 태그만 보기`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setTag(t)
+                                  }}
+                                >
+                                  #{t}
+                                </button>
+                              ))}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -261,6 +315,7 @@ export function VaultPage({ active }: { active: boolean }) {
       {detail && (
         <VaultDetail
           detail={detail}
+          allTags={tags}
           onUpdate={update}
           onUploadVersion={(file) => void uploadFiles([file], detail.id)}
           onDelete={removeItem}

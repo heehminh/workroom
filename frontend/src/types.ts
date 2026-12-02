@@ -69,6 +69,7 @@ export interface VaultItem {
   id: number
   name: string
   note: string
+  tags: string[]
   version_count: number
   latest: VaultVersion | null
   created_at: string
@@ -83,6 +84,11 @@ export interface VaultUploadResult {
   status: 'created' | 'new_version' | 'unchanged'
   item: VaultItem
   version: VaultVersion
+}
+
+export interface VaultTag {
+  tag: string
+  count: number
 }
 
 export interface VaultStats {

@@ -45,7 +45,11 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
   - 이전 버전도 언제든 다운로드 / 삭제 가능 (마지막 남은 버전은 항목 삭제로)
 - PDF · 이미지(PNG, JPG, GIF, WEBP, BMP) · 텍스트는 브라우저에서 바로 미리보기
   - HTML, SVG 처럼 스크립트를 담을 수 있는 형식은 보안상 미리보기 없이 다운로드만
-- 이름 변경, 메모, 이름·메모 검색, 전체 사용 용량 표시
+- 이름 변경, 메모, 이름·메모·태그 검색, 전체 사용 용량 표시
+- **태그로 분류**: 상세 패널의 태그 칸에 입력하고 Enter (쉼표로 여러 개, 빈 칸에서 Backspace 로 마지막 태그 빼기)
+  - 파일 하나에 태그 여러 개 가능 (대소문자 구분 없음, 예: `계약` `2026` `세금`)
+  - 목록 위 태그 줄이나 목록의 태그를 누르면 그 태그가 붙은 파일만 보임
+  - 태그로 거른 상태에서 새 파일을 올리면 그 태그가 자동으로 붙음
 
 ## 휴지통
 
@@ -147,7 +151,7 @@ backend/
     diff.py          두 표의 변경 요약 계산
     table.py         강조 색 목록, marks 모양 맞추기
     blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
-    vault_repo.py    보관함 SQL (항목/버전, 안 쓰는 파일 찾기, 미리보기 허용 형식)
+    vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
     routers/         /api/files, /api/versions, /api/vault, /api/trash 엔드포인트
@@ -201,11 +205,12 @@ frontend/
 | DELETE | `/api/versions/{id}` | 버전 삭제 |
 | GET | `/api/versions/{id}/export` | 그 버전을 CSV로 다운로드 |
 
-| GET | `/api/vault/items?q=` | 보관함 목록 (이름·메모 검색) |
-| POST | `/api/vault/items` | 파일 올리기 (multipart `file`, 선택 `note`). 같은 이름이면 새 버전 |
+| GET | `/api/vault/items?q=&tag=` | 보관함 목록 (`q`: 이름·메모·태그 검색, `tag`: 이 태그만) |
+| GET | `/api/vault/tags` | 태그와 붙은 파일 수 `[{tag, count}]` |
+| POST | `/api/vault/items` | 파일 올리기 (multipart `file`, 선택 `note`, `tags` 여러 개). 같은 이름이면 새 버전 (태그는 새 항목일 때만) |
 | GET | `/api/vault/items/{id}` | 항목 + 버전 목록 |
 | POST | `/api/vault/items/{id}/versions` | 이 항목에 새 버전 올리기 |
-| PATCH | `/api/vault/items/{id}` | 이름·메모 변경 `{name?, note?}` |
+| PATCH | `/api/vault/items/{id}` | 이름·메모·태그 변경 `{name?, note?, tags?}` (tags 는 통째로 교체) |
 | DELETE | `/api/vault/items/{id}` | 휴지통으로 옮김 (모든 버전 포함) |
 | DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |

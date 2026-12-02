@@ -1271,3 +1271,95 @@ button.badge:hover {
 .trash-actions .btn + .btn {
   margin-left: 6px;
 }
+
+/* ---------- 보관함 태그 ---------- */
+.tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+button.tag-chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.tag-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tag-chip.small {
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.tag-count {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.tag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.tag-editor .tag-chip {
+  cursor: default;
+  padding-right: 4px;
+}
+.tag-editor input {
+  flex: 1;
+  min-width: 90px;
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text);
+}
+.tag-editor input:focus {
+  outline: none;
+}
+.tag-editor:focus-within {
+  border-color: var(--accent);
+}
+.tag-remove {
+  padding: 0 3px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tag-remove:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}

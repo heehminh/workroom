@@ -90,6 +90,7 @@ class VaultItem(BaseModel):
     id: int
     name: str
     note: str
+    tags: list[str] = []
     version_count: int
     latest: VaultVersion | None
     created_at: str
@@ -110,6 +111,12 @@ class VaultUploadResult(BaseModel):
 class VaultItemUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     note: str | None = Field(default=None, max_length=2000)
+    tags: list[str] | None = None  # 주면 태그를 통째로 바꾼다
+
+
+class VaultTag(BaseModel):
+    tag: str
+    count: int
 
 
 class VaultStats(BaseModel):

@@ -78,6 +78,15 @@ MIGRATIONS: list[str] = [
     ALTER TABLE files       ADD COLUMN deleted_at TEXT;
     ALTER TABLE vault_items ADD COLUMN deleted_at TEXT;
     """,
+    # 5: 보관함 태그 (항목 하나에 여러 개). 대소문자는 구분하지 않는다.
+    """
+    CREATE TABLE vault_tags (
+        item_id  INTEGER NOT NULL REFERENCES vault_items(id) ON DELETE CASCADE,
+        tag      TEXT    NOT NULL COLLATE NOCASE,
+        PRIMARY KEY (item_id, tag)
+    );
+    CREATE INDEX idx_vault_tags_tag ON vault_tags(tag);
+    """,
 ]
 
 

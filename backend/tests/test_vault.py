@@ -114,3 +114,44 @@ def test_too_large_upload_is_rejected_and_cleaned(client, tmp_path, monkeypatch)
     assert res.status_code == 413
     assert blob_files(tmp_path) == [] and list((tmp_path / "files" / "tmp").iterdir()) == []
     assert client.get("/api/vault/items").json() == []
+
+
+def test_tags_edit_filter_and_counts(client, put):
+    a = put("계약서.pdf", PDF)["item"]
+    b = put("영수증.png", b"png")["item"]
+    assert a["tags"] == []
+
+    # 정리: 공백·# 제거, 대소문자 무시 중복 제거, 이름순 정렬
+    res = client.patch(f"/api/vault/items/{a['id']}", json={"tags": [" #계약 ", "2026", "계약", "  ", "Tax"]})
+    assert res.json()["tags"] == ["2026", "Tax", "계약"]
+    client.patch(f"/api/vault/items/{b['id']}", json={"tags": ["tax", "영수증"]})
+
+    tags = client.get("/api/vault/tags").json()
+    assert {t["tag"].lower(): t["count"] for t in tags} == {"2026": 1, "tax": 2, "계약": 1, "영수증": 1}
+
+    names = lambda **params: [i["name"] for i in client.get("/api/vault/items", params=params).json()]
+    assert sorted(names(tag="TAX")) == ["계약서.pdf", "영수증.png"]  # 대소문자 무시
+    assert names(tag="계약") == ["계약서.pdf"]
+    assert names(q="영수") == ["영수증.png"]  # 이름
+    assert names(q="2026") == ["계약서.pdf"]  # 태그도 검색됨
+    assert names(tag="tax", q="계약") == ["계약서.pdf"]
+
+    # 이름·메모만 바꾸면 태그는 그대로, 빈 목록이면 모두 제거
+    assert client.patch(f"/api/vault/items/{a['id']}", json={"note": "메모"}).json()["tags"] == ["2026", "Tax", "계약"]
+    assert client.patch(f"/api/vault/items/{a['id']}", json={"tags": []}).json()["tags"] == []
+
+    # 휴지통에 간 항목의 태그는 개수에서 빠짐
+    client.delete(f"/api/vault/items/{b['id']}")
+    assert client.get("/api/vault/tags").json() == []
+
+
+def test_upload_with_tags_only_for_new_items(client):
+    def up(name, content, tags):
+        return client.post(
+            "/api/vault/items", files={"file": (name, content)}, data={"tags": tags}
+        ).json()
+
+    first = up("a.txt", b"1", ["업무", "중요"])
+    assert first["status"] == "created" and first["item"]["tags"] == ["업무", "중요"]
+    second = up("a.txt", b"2", ["다른태그"])
+    assert second["status"] == "new_version" and second["item"]["tags"] == ["업무", "중요"]

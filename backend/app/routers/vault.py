@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from .. import config, vault_repo
 from ..blobs import BlobStore, TooLarge
 from ..deps import get_db
-from ..schemas import VaultItem, VaultItemDetail, VaultItemUpdate, VaultStats, VaultUploadResult
+from ..schemas import VaultItem, VaultItemDetail, VaultItemUpdate, VaultStats, VaultTag, VaultUploadResult
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
 
@@ -37,7 +37,8 @@ def _content_type(name: str, declared: str | None) -> str:
 
 
 async def _store_upload(
-    conn: sqlite3.Connection, blobs: BlobStore, file: UploadFile, item_id: int | None, note: str
+    conn: sqlite3.Connection, blobs: BlobStore, file: UploadFile, item_id: int | None, note: str,
+    tags: list[str] | None = None,
 ) -> dict:
     name = PurePath(file.filename or "").name.strip()
     if not name:
@@ -52,7 +53,7 @@ async def _store_upload(
         if item_id is None:
             item_id = vault_repo.find_item_by_name(conn, name)
         if item_id is None:
-            item_id = vault_repo.create_item(conn, name, note)
+            item_id = vault_repo.create_item(conn, name, note, tags)
             status = "created"
         else:
             latest = _require_item(conn, item_id)["latest"]
@@ -79,20 +80,27 @@ def stats(conn: sqlite3.Connection = Depends(get_db)):
     return vault_repo.stats(conn)
 
 
+@router.get("/tags", response_model=list[VaultTag])
+def list_tags(conn: sqlite3.Connection = Depends(get_db)):
+    return vault_repo.list_tags(conn)
+
+
 @router.get("/items", response_model=list[VaultItem])
-def list_items(q: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    return vault_repo.list_items(conn, q.strip())
+def list_items(q: str = "", tag: str = "", conn: sqlite3.Connection = Depends(get_db)):
+    return vault_repo.list_items(conn, q.strip(), tag.strip())
 
 
 @router.post("/items", response_model=VaultUploadResult, status_code=201)
 async def upload(
     file: UploadFile,
     note: str = Form(default="", max_length=2000),
+    tags: list[str] = Form(default=[]),
     conn: sqlite3.Connection = Depends(get_db),
     blobs: BlobStore = Depends(get_blobs),
 ):
-    """파일을 올린다. 같은 이름의 항목이 있으면 그 항목의 새 버전이 된다."""
-    return await _store_upload(conn, blobs, file, None, note.strip())
+    """파일을 올린다. 같은 이름의 항목이 있으면 그 항목의 새 버전이 된다.
+    tags 는 새 항목이 만들어질 때만 붙는다 (기존 항목의 태그는 그대로)."""
+    return await _store_upload(conn, blobs, file, None, note.strip(), tags)
 
 
 @router.get("/items/{item_id}", response_model=VaultItemDetail)
@@ -120,7 +128,7 @@ def update_item(item_id: int, body: VaultItemUpdate, conn: sqlite3.Connection = 
     if name == "":
         raise HTTPException(400, "이름을 비울 수 없습니다.")
     note = body.note.strip() if body.note is not None else None
-    if not vault_repo.update_item(conn, item_id, name=name, note=note):
+    if not vault_repo.update_item(conn, item_id, name=name, note=note, tags=body.tags):
         raise HTTPException(404, "보관함 항목을 찾을 수 없습니다.")
     return _require_item(conn, item_id)
 
