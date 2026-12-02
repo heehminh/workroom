@@ -28,10 +28,21 @@ interface CellPos {
   col: number
 }
 
-/** 선택 범위: anchor 에서 focus 까지의 사각형. 행 전체 선택은 col 을 0 ~ Infinity 로 둔다. */
+/**
+ * 선택 범위: anchor 에서 focus 까지의 사각형. 행 전체 선택은 col 을 0 ~ Infinity 로 둔다.
+ * all 이면 pos 가 현재 페이지가 아니라 보이는 전체 행(모든 페이지) 기준이다 — 열 전체 선택에 쓴다.
+ */
 interface Selection {
   anchor: CellPos
   focus: CellPos
+  all?: boolean
+}
+
+/** 0 → A, 25 → Z, 26 → AA (엑셀식 열 이름) */
+function columnLetter(c: number): string {
+  let s = ''
+  for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
 }
 
 interface Props {
@@ -147,16 +158,24 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
   const [selKey, setSelKey] = useState(viewKey)
   if (selKey !== viewKey) {
     setSelKey(viewKey)
-    setSel(null)
+    // 열 전체 선택은 페이지만 넘길 때는 유지한다
+    const onlyPageChanged = selKey.slice(0, selKey.lastIndexOf('|')) === viewSpec
+    if (!(sel?.all && onlyPageChanged)) setSel(null)
   }
 
+  /** 선택 위치(pos)가 가리키는 행 목록: 현재 페이지 또는 (열 전체 선택이면) 보이는 모든 행 */
+  const selRows = sel?.all ? visible : pageRows
   const rect = sel && {
     r1: Math.min(sel.anchor.pos, sel.focus.pos),
-    r2: Math.min(Math.max(sel.anchor.pos, sel.focus.pos), pageRows.length - 1),
+    r2: Math.min(Math.max(sel.anchor.pos, sel.focus.pos), selRows.length - 1),
     c1: Math.min(sel.anchor.col, sel.focus.col),
     c2: Math.min(Math.max(sel.anchor.col, sel.focus.col), headers.length - 1),
   }
   const selectedCount = rect ? Math.max(0, rect.r2 - rect.r1 + 1) * Math.max(0, rect.c2 - rect.c1 + 1) : 0
+  /** 화면의 페이지 안 위치를 선택 좌표로 바꿀 때 더할 값 */
+  const selOffset = sel?.all ? safePage * PAGE_SIZE : 0
+  const isColumnSelected = (c: number) =>
+    !!sel?.all && !!rect && rect.r1 === 0 && rect.r2 === visible.length - 1 && c >= rect.c1 && c <= rect.c2
 
   // 셀에 포커스가 가면 그 셀 하나를 선택
   const onCellFocus = useCallback((pos: number, col: number) => {
@@ -167,15 +186,25 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
   const onCellMouseDown = useCallback((e: MouseEvent, pos: number, col: number) => {
     if (!e.shiftKey) return
     e.preventDefault()
-    setSel((prev) => ({ anchor: prev?.anchor ?? { pos, col }, focus: { pos, col } }))
+    setSel((prev) => ({ anchor: prev && !prev.all ? prev.anchor : { pos, col }, focus: { pos, col } }))
   }, [])
 
   // 행 번호 클릭: 행 전체 선택 (Shift+클릭이면 여러 행)
   const onRowSelect = useCallback((e: MouseEvent, pos: number) => {
     const shift = e.shiftKey
     setSel((prev) => ({
-      anchor: { pos: shift && prev ? prev.anchor.pos : pos, col: 0 },
+      anchor: { pos: shift && prev && !prev.all ? prev.anchor.pos : pos, col: 0 },
       focus: { pos, col: Infinity },
+    }))
+  }, [])
+
+  // 열 머리(A, B, C…) 클릭: 열 전체 선택 — 모든 페이지의 보이는 행 (Shift+클릭이면 여러 열)
+  const onColSelect = useCallback((e: MouseEvent, col: number) => {
+    const shift = e.shiftKey
+    setSel((prev) => ({
+      anchor: { pos: 0, col: shift && prev ? prev.anchor.col : col },
+      focus: { pos: Infinity, col },
+      all: true,
     }))
   }, [])
 
@@ -183,7 +212,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
     if (!rect || !selectedCount) return
     const cells: [number, number][] = []
     for (let p = rect.r1; p <= rect.r2; p++) {
-      for (let c = rect.c1; c <= rect.c2; c++) cells.push([pageRows[p], c])
+      for (let c = rect.c1; c <= rect.c2; c++) cells.push([selRows[p], c])
     }
     dispatch({ type: 'setMarks', cells, color })
   }
@@ -209,9 +238,11 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
 
   // ---- 클립보드: 범위 복사·잘라내기·붙여넣기, Delete 로 범위 지우기
   // 행 번호를 클릭하면 포커스가 셀 밖으로 나가므로 문서 전체에서 받고, 최신 값은 ref 로 읽는다.
-  const live = useRef({ rect, pageRows, visible, startIndex: safePage * PAGE_SIZE, rows, selectedCount, dispatch })
+  // selRows: 선택 좌표가 가리키는 행 / selStart: 그 첫 행이 visible 에서 몇 번째인지
+  const selStart = sel?.all ? 0 : safePage * PAGE_SIZE
+  const live = useRef({ rect, selRows, visible, selStart, all: !!sel?.all, rows, selectedCount, dispatch })
   useLayoutEffect(() => {
-    live.current = { rect, pageRows, visible, startIndex: safePage * PAGE_SIZE, rows, selectedCount, dispatch }
+    live.current = { rect, selRows, visible, selStart, all: !!sel?.all, rows, selectedCount, dispatch }
   })
   useEffect(() => {
     /** 표가 보이고, 포커스가 셀이거나 아무 입력칸도 아닐 때만 표가 처리한다 */
@@ -226,7 +257,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
       return el instanceof HTMLTextAreaElement && el.classList.contains('cell') ? el : null
     }
     const selectedCells = () => {
-      const { rect: r, pageRows: pr } = live.current
+      const { rect: r, selRows: pr } = live.current
       const cells: [number, number][] = []
       if (!r) return cells
       for (let pos = r.r1; pos <= r.r2; pos++) for (let c = r.c1; c <= r.c2; c++) cells.push([pr[pos], c])
@@ -236,7 +267,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
       live.current.dispatch({ type: 'setCells', cells: selectedCells().map(([r, c]) => [r, c, ''] as [number, number, string]) })
 
     const copy = (e: ClipboardEvent, cut: boolean) => {
-      const { rect: r, pageRows: pr, rows: data, selectedCount: count } = live.current
+      const { rect: r, selRows: pr, rows: data, selectedCount: count } = live.current
       if (!r || !count || !gridOwnsKeys()) return
       const cellEl = focusedCell()
       // 셀 하나에서 글자 일부를 골랐으면 브라우저 기본 동작 (그 글자만 복사)
@@ -251,7 +282,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
     const onCut = (e: ClipboardEvent) => copy(e, true)
 
     const onPaste = (e: ClipboardEvent) => {
-      const { rect: r, visible: vis, startIndex, selectedCount: count, dispatch: send } = live.current
+      const { rect: r, visible: vis, selStart: startIndex, all, selectedCount: count, dispatch: send } = live.current
       const text = e.clipboardData?.getData('text/plain')
       if (!r || !count || text == null || !gridOwnsKeys()) return
       const block = parseTsv(text)
@@ -268,7 +299,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
       const targets = block.map((_, i) => vis[start + i] ?? -1)
       send({ type: 'pasteBlock', rows: targets, col: r.c1, values: block })
       const width = Math.max(...block.map((line) => line.length))
-      setSel({ anchor: { pos: r.r1, col: r.c1 }, focus: { pos: r.r1 + block.length - 1, col: r.c1 + width - 1 } })
+      setSel({ anchor: { pos: r.r1, col: r.c1 }, focus: { pos: r.r1 + block.length - 1, col: r.c1 + width - 1 }, all })
     }
 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -347,7 +378,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
         <span className="muted small mark-bar-hint">
           {selectedCount > 1
             ? `${selectedCount.toLocaleString()}개 셀 선택됨`
-            : 'Shift+클릭으로 범위 선택 · 행 번호 클릭으로 행 선택 · Ctrl+C/X/V 로 범위 복사·붙여넣기'}
+            : 'Shift+클릭으로 범위 선택 · 행 번호·열 머리(A, B…) 클릭으로 행·열 선택 · Ctrl+C/X/V 로 범위 복사·붙여넣기'}
         </span>
         <label className="freeze-toggle small" title="가로로 스크롤해도 첫 번째 열이 보이게 고정">
           <input type="checkbox" checked={layout.freeze} onChange={(e) => setFreeze(e.target.checked)} /> 첫 열 고정
@@ -390,13 +421,32 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
         <table className="grid">
           <thead>
             <tr>
-              <th className="rownum corner">#</th>
+              <th
+                className="rownum corner"
+                title="클릭: 표 전체 선택"
+                onClick={() => setSel({ anchor: { pos: 0, col: 0 }, focus: { pos: Infinity, col: Infinity }, all: true })}
+              >
+                #
+              </th>
               {headers.map((h, c) => (
                 <th
                   key={c}
-                  className={[isHeaderChanged(c) && 'changed', layout.freeze && c === 0 && 'frozen'].filter(Boolean).join(' ') || undefined}
+                  className={
+                    [isHeaderChanged(c) && 'changed', layout.freeze && c === 0 && 'frozen', isColumnSelected(c) && 'col-selected']
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
                   style={widthStyle(layout.widths[c])}
                 >
+                  <button
+                    type="button"
+                    className="col-select"
+                    title="클릭: 열 전체 선택 (Shift+클릭: 여러 열)"
+                    aria-label={`${h || c + 1} 열 선택`}
+                    onClick={(e) => onColSelect(e, c)}
+                  >
+                    {columnLetter(c)}
+                  </button>
                   <div className="th-inner">
                     <input
                       className="header-input"
@@ -469,7 +519,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch, layo
           </thead>
           <tbody>
             {pageRows.map((rowIndex, pos) => {
-              const inSel = !!rect && pos >= rect.r1 && pos <= rect.r2
+              const inSel = !!rect && pos + selOffset >= rect.r1 && pos + selOffset <= rect.r2
               return (
                 <GridRow
                   key={rowIndex}
