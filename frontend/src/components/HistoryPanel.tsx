@@ -8,9 +8,11 @@ interface Props {
   onCompare: (v: VersionSummary | null) => void
   onRestore: (v: VersionSummary) => void
   onDelete: (v: VersionSummary) => void
+  /** 이 버전에서 무엇이 바뀌었는지 (바로 이전 버전과 비교) */
+  onShowChanges: (v: VersionSummary, prev: VersionSummary) => void
 }
 
-export function HistoryPanel({ versions, compareId, onCompare, onRestore, onDelete }: Props) {
+export function HistoryPanel({ versions, compareId, onCompare, onRestore, onDelete, onShowChanges }: Props) {
   return (
     <aside className="history">
       <h2 className="section-title">편집 기록</h2>
@@ -50,6 +52,15 @@ export function HistoryPanel({ versions, compareId, onCompare, onRestore, onDele
                 </span>
               </div>
               <div className="version-actions">
+                {versions[i + 1] && (
+                  <button
+                    className="btn small"
+                    title={`v${versions[i + 1].version_no} → v${v.version_no} 에서 바뀐 셀 목록`}
+                    onClick={() => onShowChanges(v, versions[i + 1])}
+                  >
+                    변경 내역
+                  </button>
+                )}
                 <button className="btn small" onClick={() => onCompare(comparing ? null : v)}>
                   {comparing ? '비교 해제' : '비교'}
                 </button>

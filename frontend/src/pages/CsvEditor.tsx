@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import { api } from '../api/client'
 import { DataGrid } from '../components/DataGrid'
+import { DiffDialog, type DiffRequest } from '../components/DiffDialog'
 import { HistoryPanel } from '../components/HistoryPanel'
 import { ReplaceDialog } from '../components/ReplaceDialog'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
@@ -33,6 +34,7 @@ export function CsvEditor({ active }: { active: boolean }) {
   const [loadSeq, setLoadSeq] = useState(0)
   const [saveOpen, setSaveOpen] = useState(false)
   const [replaceOpen, setReplaceOpen] = useState(false)
+  const [diff, setDiff] = useState<DiffRequest | null>(null)
   // 좁은 화면에서는 기록 패널이 표 위에 겹쳐 뜨므로 처음엔 닫아 둔다 (index.css 의 1100px 기준과 같게)
   const [showHistory, setShowHistory] = useState(() => window.innerWidth > 1100)
   const [uploading, setUploading] = useState(false)
@@ -205,6 +207,21 @@ export function CsvEditor({ active }: { active: boolean }) {
     }
   }
 
+  const showChanges = async (v: VersionSummary, prev: VersionSummary) => {
+    try {
+      const [after, before] = await Promise.all([api.getVersion(v.id), api.getVersion(prev.id)])
+      setDiff({ title: `v${prev.version_no} → v${v.version_no}`, before, after })
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const showUnsaved = () => {
+    const base = latest ?? { headers: [], rows: [], marks: [] }
+    const title = versions[0] ? `v${versions[0].version_no} → 현재 편집본` : '현재 편집본'
+    setDiff({ title, before: base, after: table })
+  }
+
   const rename = async (name: string) => {
     if (!current) return
     try {
@@ -303,6 +320,7 @@ export function CsvEditor({ active }: { active: boolean }) {
               onReplace={() => setReplaceOpen(true)}
               onSaveVersion={() => setSaveOpen(true)}
               onToggleHistory={() => setShowHistory((s) => !s)}
+              onShowUnsaved={showUnsaved}
             />
             {compare && (
               <div className="banner">
@@ -346,8 +364,11 @@ export function CsvEditor({ active }: { active: boolean }) {
           onCompare={compareWith}
           onRestore={restoreVersion}
           onDelete={deleteVersion}
+          onShowChanges={showChanges}
         />
       )}
+
+      <DiffDialog request={diff} onClose={() => setDiff(null)} />
 
       <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
       <ReplaceDialog

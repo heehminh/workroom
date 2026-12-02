@@ -30,6 +30,8 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
   - 직전 버전 대비 변경 요약 (셀 N개 수정, 행 +N 등)
   - 마지막 버전과 달라진 셀(값 또는 강조 색)은 모서리에 주황색 삼각형, 새 행은 행 번호 왼쪽에 초록 줄로 표시
   - 원하는 버전과 **비교** / **복원** / 해당 버전만 **다운로드** / 삭제
+  - **변경 내역**: 기록 카드의 `변경 내역` 버튼은 바로 이전 버전 대비, 상단의 `버전 미저장` 배지는 마지막 버전 대비 현재 편집본에서
+    바뀐 셀을 하나하나 보여줌 (위치, 이전 값 → 이후 값, 강조 색, 추가/삭제된 행·열). 값/강조/행·열 탭으로 거를 수 있음
 - 다운로드: UTF-8 BOM을 붙여서 내보내 엑셀에서도 한글이 깨지지 않음
 
 ## 파일 보관함
@@ -136,7 +138,8 @@ frontend/
       useTable.ts    표 편집 상태 (reducer)
       useAutosave.ts 초안 자동 저장
       useToast.tsx   화면 아래 알림
-    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, SaveVersionDialog, VaultDetail
+    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, DiffDialog(변경 내역), SaveVersionDialog, VaultDetail
+    lib/tableDiff.ts 두 표의 셀 단위 차이 계산 (위치 기준)
     index.css        스타일 (라이트/다크 모드)
 ```
 

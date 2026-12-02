@@ -25,6 +25,8 @@ interface Props {
   onReplace: () => void
   onSaveVersion: () => void
   onToggleHistory: () => void
+  /** 마지막 버전과 현재 편집본의 변경 내역 보기 */
+  onShowUnsaved: () => void
 }
 
 /** 파일 이름 입력. 바깥에서 이름이 바뀌면 key 로 새로 만들어 값을 맞춘다. */
@@ -77,9 +79,14 @@ export function Toolbar(p: Props) {
         title={p.status === 'error' ? '서버(uvicorn)가 켜져 있는지 확인하세요. 다음 편집 때 다시 시도합니다.' : undefined}
       >
         {p.dirty && (
-          <span className="badge warn" title="마지막 버전 이후 변경사항이 있습니다. '버전 저장'을 눌러 기록에 남기세요.">
+          <button
+            type="button"
+            className="badge warn"
+            onClick={p.onShowUnsaved}
+            title="마지막 버전 이후 변경사항이 있습니다. 누르면 변경 내역을 보여줍니다. '버전 저장'을 눌러 기록에 남기세요."
+          >
             버전 미저장
-          </span>
+          </button>
         )}
         {STATUS_TEXT[p.status]}
       </span>
