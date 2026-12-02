@@ -5,9 +5,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import config, trash
 from .db import connect, migrate
-from .routers import files, vault, versions
+from .routers import files, trash as trash_router, vault, versions
 
 
 def create_app(
@@ -19,6 +19,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         conn = connect(db_path)
         migrate(conn)
+        trash.purge_expired(conn, files_dir, config.TRASH_DAYS)
         conn.close()
         yield
 
@@ -28,6 +29,7 @@ def create_app(
     app.include_router(files.router)
     app.include_router(versions.router)
     app.include_router(vault.router)
+    app.include_router(trash_router.router)
 
     @app.get("/api/health")
     def health():

@@ -116,3 +116,18 @@ class VaultStats(BaseModel):
     item_count: int
     version_count: int
     disk_bytes: int
+
+
+# ---------- 휴지통 ----------
+
+class TrashEntry(BaseModel):
+    kind: Literal["file", "vault"]  # file: 표 편집 CSV / vault: 보관함 항목
+    id: int
+    name: str
+    detail: str  # 예: "120행 · 5열 · 버전 3개", "1.2MB · 버전 2개"
+    deleted_at: str
+    purge_at: str  # 이 시각이 지나면 자동으로 완전히 삭제
+
+
+class TrashRestoreResult(BaseModel):
+    name: str  # 복원된 이름 (같은 이름이 있으면 바뀔 수 있음)

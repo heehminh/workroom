@@ -75,9 +75,13 @@ def test_dedup_and_cleanup_of_blobs(client, put, tmp_path):
     assert len(blob_files(tmp_path)) == 1  # 같은 내용은 한 번만 저장
     assert client.get("/api/vault/stats").json() == {"item_count": 2, "version_count": 2, "disk_bytes": 4}
 
+    # 지우면 휴지통으로 가고, 완전히 지울 때 아무도 안 쓰는 파일만 디스크에서 지운다
     client.delete(f"/api/vault/items/{a['item']['id']}")
+    client.delete(f"/api/trash/vault/{a['item']['id']}")
     assert len(blob_files(tmp_path)) == 1  # b 가 아직 쓰는 중
     client.delete(f"/api/vault/items/{b['item']['id']}")
+    assert len(blob_files(tmp_path)) == 1  # 휴지통에 있는 동안은 남아 있음
+    client.delete(f"/api/trash/vault/{b['item']['id']}")
     assert blob_files(tmp_path) == []
 
 

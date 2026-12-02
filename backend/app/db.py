@@ -73,6 +73,11 @@ MIGRATIONS: list[str] = [
     CREATE INDEX idx_vault_versions_item ON vault_versions(item_id, version_no DESC);
     CREATE INDEX idx_vault_versions_sha ON vault_versions(sha256);
     """,
+    # 4: 휴지통. 지우면 deleted_at 만 기록하고, 보관 기간(config.TRASH_DAYS)이 지나면 실제로 지운다.
+    """
+    ALTER TABLE files       ADD COLUMN deleted_at TEXT;
+    ALTER TABLE vault_items ADD COLUMN deleted_at TEXT;
+    """,
 ]
 
 

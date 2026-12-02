@@ -94,12 +94,12 @@ export function VaultPage({ active }: { active: boolean }) {
 
   const removeItem = async () => {
     if (!detail) return
-    if (!confirm(`'${detail.name}'와(과) 모든 버전(${detail.version_count}개)을 삭제할까요? 되돌릴 수 없습니다.`)) return
+    if (!confirm(`'${detail.name}'을(를) 휴지통으로 옮길까요?\n휴지통에서 30일 안에 복원할 수 있습니다.`)) return
     try {
       await vaultApi.remove(detail.id)
       setDetail(null)
       await refresh()
-      notify('삭제했습니다.')
+      notify('휴지통으로 옮겼습니다.')
     } catch (e) {
       fail(e)
     }

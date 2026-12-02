@@ -38,25 +38,28 @@ _ITEM_COLUMNS = """
 
 
 def list_items(conn: sqlite3.Connection, query: str = "") -> list[dict]:
-    sql = f"SELECT {_ITEM_COLUMNS} FROM vault_items i"
+    sql = f"SELECT {_ITEM_COLUMNS} FROM vault_items i WHERE i.deleted_at IS NULL"
     params: tuple = ()
     if query:
         # LIKE 의 특수문자(% _)는 글자 그대로 찾도록 이스케이프
         pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        sql += " WHERE i.name LIKE ? ESCAPE '\\' OR i.note LIKE ? ESCAPE '\\'"
+        sql += " AND (i.name LIKE ? ESCAPE '\\' OR i.note LIKE ? ESCAPE '\\')"
         params = (pattern, pattern)
     sql += " ORDER BY i.updated_at DESC, i.id DESC"
     return [_item(conn, r) for r in conn.execute(sql, params).fetchall()]
 
 
 def get_item(conn: sqlite3.Connection, item_id: int) -> dict | None:
-    row = conn.execute(f"SELECT {_ITEM_COLUMNS} FROM vault_items i WHERE i.id = ?", (item_id,)).fetchone()
+    row = conn.execute(
+        f"SELECT {_ITEM_COLUMNS} FROM vault_items i WHERE i.id = ? AND i.deleted_at IS NULL", (item_id,)
+    ).fetchone()
     return _item(conn, row) if row else None
 
 
 def find_item_by_name(conn: sqlite3.Connection, name: str) -> int | None:
     row = conn.execute(
-        "SELECT id FROM vault_items WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1", (name,)
+        "SELECT id FROM vault_items WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL ORDER BY id LIMIT 1",
+        (name,),
     ).fetchone()
     return row["id"] if row else None
 
@@ -71,7 +74,9 @@ def list_versions(conn: sqlite3.Connection, item_id: int) -> list[dict]:
 
 def get_version(conn: sqlite3.Connection, version_id: int) -> dict | None:
     return _version(conn.execute(
-        f"SELECT {_VERSION_COLUMNS} FROM vault_versions WHERE id = ?", (version_id,)
+        f"""SELECT {_VERSION_COLUMNS} FROM vault_versions
+            WHERE id = ? AND item_id IN (SELECT id FROM vault_items WHERE deleted_at IS NULL)""",
+        (version_id,),
     ).fetchone())
 
 
@@ -113,17 +118,58 @@ def update_item(conn: sqlite3.Connection, item_id: int, *, name: str | None, not
     sets.append("updated_at = ?")
     params.append(now())
     with conn:
-        cur = conn.execute(f"UPDATE vault_items SET {', '.join(sets)} WHERE id = ?", (*params, item_id))
+        cur = conn.execute(
+            f"UPDATE vault_items SET {', '.join(sets)} WHERE id = ? AND deleted_at IS NULL", (*params, item_id)
+        )
     return cur.rowcount > 0
 
 
-def delete_item(conn: sqlite3.Connection, item_id: int) -> list[str] | None:
-    """항목과 모든 버전을 지우고, 더 이상 아무도 쓰지 않는 파일의 해시 목록을 돌려준다."""
+def trash_item(conn: sqlite3.Connection, item_id: int) -> bool:
+    """휴지통으로 옮긴다. 파일 내용은 완전히 지울 때까지 디스크에 남는다."""
+    with conn:
+        cur = conn.execute(
+            "UPDATE vault_items SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", (now(), item_id)
+        )
+    return cur.rowcount > 0
+
+
+def list_trashed_items(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        f"SELECT {_ITEM_COLUMNS}, i.deleted_at FROM vault_items i WHERE i.deleted_at IS NOT NULL"
+        " ORDER BY i.deleted_at DESC"
+    ).fetchall()
+    return [_item(conn, r) for r in rows]
+
+
+def restore_item(conn: sqlite3.Connection, item_id: int) -> str | None:
+    """휴지통에서 꺼낸다. 그사이 같은 이름의 항목이 생겼으면 이름 뒤에 (복원)을 붙인다. 새 이름을 돌려준다."""
+    row = conn.execute(
+        "SELECT name FROM vault_items WHERE id = ? AND deleted_at IS NOT NULL", (item_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    name = row["name"]
+    if find_item_by_name(conn, name) is not None:
+        stem, dot, ext = name.rpartition(".")
+        name = f"{stem} (복원).{ext}" if dot and stem else f"{name} (복원)"
+    with conn:
+        conn.execute("UPDATE vault_items SET deleted_at = NULL, name = ? WHERE id = ?", (name, item_id))
+    return name
+
+
+def expired_trashed_items(conn: sqlite3.Connection, before: str) -> list[int]:
+    return [r[0] for r in conn.execute(
+        "SELECT id FROM vault_items WHERE deleted_at IS NOT NULL AND deleted_at < ?", (before,)
+    )]
+
+
+def purge_item(conn: sqlite3.Connection, item_id: int) -> list[str] | None:
+    """휴지통의 항목과 모든 버전을 지우고, 더 이상 아무도 쓰지 않는 파일의 해시 목록을 돌려준다."""
     shas = [r["sha256"] for r in conn.execute(
         "SELECT DISTINCT sha256 FROM vault_versions WHERE item_id = ?", (item_id,)
     )]
     with conn:
-        cur = conn.execute("DELETE FROM vault_items WHERE id = ?", (item_id,))
+        cur = conn.execute("DELETE FROM vault_items WHERE id = ? AND deleted_at IS NOT NULL", (item_id,))
     if cur.rowcount == 0:
         return None
     return [s for s in shas if not sha_in_use(conn, s)]
@@ -141,8 +187,10 @@ def delete_version(conn: sqlite3.Connection, version_id: int) -> list[str]:
 
 
 def stats(conn: sqlite3.Connection) -> dict:
-    items = conn.execute("SELECT COUNT(*) FROM vault_items").fetchone()[0]
-    versions = conn.execute("SELECT COUNT(*) FROM vault_versions").fetchone()[0]
+    items = conn.execute("SELECT COUNT(*) FROM vault_items WHERE deleted_at IS NULL").fetchone()[0]
+    versions = conn.execute(
+        "SELECT COUNT(*) FROM vault_versions WHERE item_id IN (SELECT id FROM vault_items WHERE deleted_at IS NULL)"
+    ).fetchone()[0]
     # 같은 내용은 디스크에 한 번만 저장되므로 해시 기준으로 중복 없이 합한다
     disk = conn.execute(
         "SELECT COALESCE(SUM(size), 0) FROM (SELECT sha256, MAX(size) AS size FROM vault_versions GROUP BY sha256)"

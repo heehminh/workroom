@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useTheme, type Theme } from './hooks/useTheme'
 import { CsvEditor } from './pages/CsvEditor'
+import { TrashPage } from './pages/TrashPage'
 import { VaultPage } from './pages/VaultPage'
 
-type Tab = 'csv' | 'vault'
+type Tab = 'csv' | 'vault' | 'trash'
 
 const THEMES: { id: Theme; label: string; title: string }[] = [
   { id: 'system', label: '자동', title: '윈도우 설정을 따름' },
@@ -11,11 +12,14 @@ const THEMES: { id: Theme; label: string; title: string }[] = [
   { id: 'dark', label: '다크', title: '항상 어두운 화면' },
 ]
 
-const tabFromHash = (): Tab => (window.location.hash === '#/vault' ? 'vault' : 'csv')
+const tabFromHash = (): Tab => {
+  const hash = window.location.hash
+  return hash === '#/vault' ? 'vault' : hash === '#/trash' ? 'trash' : 'csv'
+}
 
 /**
- * 상단 탭으로 화면을 전환한다. 주소의 #/vault 로 현재 탭을 기억해 새로고침해도 유지된다.
- * 두 화면 모두 계속 마운트해 둔다 (표 편집 중 탭을 바꿔도 자동 저장·편집 상태가 사라지지 않게).
+ * 상단 탭으로 화면을 전환한다. 주소의 #/vault, #/trash 로 현재 탭을 기억해 새로고침해도 유지된다.
+ * 모든 화면을 계속 마운트해 둔다 (표 편집 중 탭을 바꿔도 자동 저장·편집 상태가 사라지지 않게).
  */
 export default function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
@@ -38,6 +42,9 @@ export default function App() {
           <a className="tab" role="tab" aria-selected={tab === 'vault'} href="#/vault">
             파일 보관함
           </a>
+          <a className="tab" role="tab" aria-selected={tab === 'trash'} href="#/trash">
+            휴지통
+          </a>
         </div>
         <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
           {THEMES.map((t) => (
@@ -56,6 +63,7 @@ export default function App() {
       </nav>
       <CsvEditor active={tab === 'csv'} />
       <VaultPage active={tab === 'vault'} />
+      <TrashPage active={tab === 'trash'} />
     </div>
   )
 }

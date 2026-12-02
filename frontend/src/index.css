@@ -1259,3 +1259,15 @@ button.badge:hover {
     width: 100%;
   }
 }
+
+/* ---------- 휴지통 ---------- */
+.trash-list tbody tr {
+  cursor: default;
+}
+.trash-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.trash-actions .btn + .btn {
+  margin-left: 6px;
+}

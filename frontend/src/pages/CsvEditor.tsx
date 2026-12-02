@@ -98,6 +98,11 @@ export function CsvEditor({ active }: { active: boolean }) {
     [autosave, loadFile, fail],
   )
 
+  // 휴지통 탭에서 복원했을 수 있으니, 이 화면으로 돌아올 때 파일 목록을 다시 읽는다
+  useEffect(() => {
+    if (active) refreshFiles()
+  }, [active, refreshFiles])
+
   // 첫 화면: 파일 목록을 읽고 마지막으로 보던 파일을 연다
   useEffect(() => {
     api
@@ -133,12 +138,14 @@ export function CsvEditor({ active }: { active: boolean }) {
   }
 
   const deleteFile = async (f: FileSummary) => {
-    if (!confirm(`'${f.name}' 파일과 편집 기록을 모두 삭제할까요? 되돌릴 수 없습니다.`)) return
+    const msg = `'${f.name}'을(를) 휴지통으로 옮길까요?\n편집 기록도 함께 옮겨지고, 휴지통에서 30일 안에 복원할 수 있습니다.`
+    if (!confirm(msg)) return
     try {
       if (f.id === current?.id) autosave.reset()
       await api.deleteFile(f.id)
       const list = await api.listFiles()
       setFiles(list)
+      notify(`'${f.name}'을(를) 휴지통으로 옮겼습니다.`)
       if (f.id === current?.id) {
         if (list[0]) await loadFile(list[0].id)
         else {

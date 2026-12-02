@@ -60,7 +60,8 @@ def rename_file(file_id: int, body: RenameRequest, conn: sqlite3.Connection = De
 
 @router.delete("/{file_id}", status_code=204)
 def delete_file(file_id: int, conn: sqlite3.Connection = Depends(get_db)):
-    if not repo.delete_file(conn, file_id):
+    """휴지통으로 옮긴다. 완전히 지우려면 /api/trash 를 쓴다."""
+    if not repo.trash_file(conn, file_id):
         raise HTTPException(404, "파일을 찾을 수 없습니다.")
 
 

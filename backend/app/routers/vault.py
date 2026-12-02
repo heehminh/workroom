@@ -126,12 +126,10 @@ def update_item(item_id: int, body: VaultItemUpdate, conn: sqlite3.Connection = 
 
 
 @router.delete("/items/{item_id}", status_code=204)
-def delete_item(item_id: int, conn: sqlite3.Connection = Depends(get_db), blobs: BlobStore = Depends(get_blobs)):
-    orphaned = vault_repo.delete_item(conn, item_id)
-    if orphaned is None:
+def delete_item(item_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    """휴지통으로 옮긴다 (파일 내용은 완전히 지울 때까지 남음)."""
+    if not vault_repo.trash_item(conn, item_id):
         raise HTTPException(404, "보관함 항목을 찾을 수 없습니다.")
-    for sha in orphaned:
-        blobs.delete(sha)
 
 
 @router.delete("/versions/{version_id}", status_code=204)

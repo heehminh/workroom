@@ -47,6 +47,14 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
   - HTML, SVG 처럼 스크립트를 담을 수 있는 형식은 보안상 미리보기 없이 다운로드만
 - 이름 변경, 메모, 이름·메모 검색, 전체 사용 용량 표시
 
+## 휴지통
+
+- 표 편집의 CSV 파일이나 보관함 항목을 지우면 바로 사라지지 않고 **휴지통**(상단 탭)으로 간다
+- 휴지통에서 **복원**하면 편집 기록·버전까지 그대로 돌아온다. 보관함 항목은 그사이 같은 이름이 생겼으면 `이름 (복원).pdf` 로 복원
+- **30일**이 지나면 자동으로 완전히 삭제 (서버가 시작할 때와 휴지통을 열 때 정리, `CSV_VIEWER_TRASH_DAYS` 로 변경)
+- `완전 삭제` / `휴지통 비우기` 는 되돌릴 수 없다. 보관함 파일 내용은 이때 디스크에서도 지워진다
+- 버전 하나 삭제(편집 기록·보관함 버전)는 휴지통을 거치지 않는다
+
 ## 기술 스택
 
 | 영역 | 사용 기술 |
@@ -124,6 +132,7 @@ npm test                                 :: 단위 테스트 (Vitest, src/**/*.t
 | `CSV_VIEWER_MAX_UPLOAD` | `52428800` (50MB) | CSV 업로드 최대 바이트 |
 | `CSV_VIEWER_FILES` | `backend/data/files` | 보관함 파일 저장 폴더 |
 | `CSV_VIEWER_MAX_FILE` | `524288000` (500MB) | 보관함 업로드 최대 바이트 |
+| `CSV_VIEWER_TRASH_DAYS` | `30` | 휴지통 보관 기간 (일) |
 
 ## 구조
 
@@ -140,7 +149,8 @@ backend/
     blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
     vault_repo.py    보관함 SQL (항목/버전, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
-    routers/         /api/files, /api/versions, /api/vault 엔드포인트
+    trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
+    routers/         /api/files, /api/versions, /api/vault, /api/trash 엔드포인트
   run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
 frontend/
@@ -149,6 +159,7 @@ frontend/
     pages/
       CsvEditor.tsx  표 편집 화면 상태와 동작 (열기, 업로드, 버전 저장/복원/비교)
       VaultPage.tsx  파일 보관함 화면 (목록, 업로드 대기열, 검색)
+      TrashPage.tsx  휴지통 화면 (복원, 완전 삭제, 비우기)
     api/client.ts    표 편집 API 호출
     api/vault.ts     보관함 API 호출 (업로드는 진행률 때문에 XMLHttpRequest)
     types.ts         API 타입 (backend/app/schemas.py 와 맞출 것)
@@ -181,7 +192,7 @@ frontend/
 | GET | `/api/files/{id}` | 파일 + 현재 초안 |
 | PUT | `/api/files/{id}/draft` | 초안 저장 `{headers, rows, marks}` |
 | PATCH | `/api/files/{id}` | 이름 변경 `{name}` |
-| DELETE | `/api/files/{id}` | 파일과 기록 삭제 |
+| DELETE | `/api/files/{id}` | 휴지통으로 옮김 (기록 포함) |
 | GET | `/api/files/{id}/export` | 현재 초안을 CSV로 다운로드 |
 | GET | `/api/files/{id}/versions` | 버전 목록 (최신순) |
 | POST | `/api/files/{id}/versions` | 현재 초안을 버전으로 저장 `{note}` |
@@ -195,15 +206,22 @@ frontend/
 | GET | `/api/vault/items/{id}` | 항목 + 버전 목록 |
 | POST | `/api/vault/items/{id}/versions` | 이 항목에 새 버전 올리기 |
 | PATCH | `/api/vault/items/{id}` | 이름·메모 변경 `{name?, note?}` |
-| DELETE | `/api/vault/items/{id}` | 항목과 모든 버전 삭제 |
+| DELETE | `/api/vault/items/{id}` | 휴지통으로 옮김 (모든 버전 포함) |
 | DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
-| GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 |
+| GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 (용량은 휴지통 포함) |
+
+| GET | `/api/trash` | 휴지통 목록 `[{kind: file\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |
+| POST | `/api/trash/{kind}/{id}/restore` | 복원 → `{name}` |
+| DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |
+| DELETE | `/api/trash` | 휴지통 비우기 |
 
 서버 실행 중에는 http://127.0.0.1:8765/docs 에서 API를 직접 호출해 볼 수 있다.
 
 ## 유지보수 메모
 
+- **휴지통**: 지우면 `files.deleted_at` / `vault_items.deleted_at` 에 시각만 적는다. 새 SQL 을 짤 때
+  목록·조회에는 `deleted_at IS NULL` 조건을 꼭 넣을 것 (안 넣으면 지운 항목이 보인다).
 - **DB 스키마 변경**: `backend/app/db.py` 의 `MIGRATIONS` 리스트 **끝에 새 SQL을 추가**한다. 기존 항목은 고치지 않는다.
   앱이 시작될 때 아직 적용되지 않은 것만 실행된다 (`PRAGMA user_version` 으로 추적).
 - **보관함 미리보기 형식 추가**: `backend/app/vault_repo.py` 의 `PREVIEWABLE_TYPES`. 스크립트를 실행할 수 있는 형식

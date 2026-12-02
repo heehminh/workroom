@@ -90,3 +90,16 @@ export interface VaultStats {
   version_count: number
   disk_bytes: number
 }
+
+// ---------- 휴지통 ----------
+
+export interface TrashEntry {
+  /** file: 표 편집 CSV / vault: 보관함 항목 */
+  kind: 'file' | 'vault'
+  id: number
+  name: string
+  detail: string
+  deleted_at: string
+  /** 이 시각이 지나면 자동으로 완전히 삭제 */
+  purge_at: string
+}

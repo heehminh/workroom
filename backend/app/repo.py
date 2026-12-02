@@ -52,7 +52,8 @@ def _version(row: sqlite3.Row) -> dict:
 
 def list_files(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
-        f"SELECT {_FILE_SUMMARY_COLUMNS} FROM files f ORDER BY f.updated_at DESC, f.id DESC"
+        f"SELECT {_FILE_SUMMARY_COLUMNS} FROM files f WHERE f.deleted_at IS NULL"
+        " ORDER BY f.updated_at DESC, f.id DESC"
     ).fetchall()
     return [_file_summary(r) for r in rows]
 
@@ -62,7 +63,7 @@ def get_file(conn: sqlite3.Connection, file_id: int) -> dict | None:
         f"""SELECT {_FILE_SUMMARY_COLUMNS}, f.delimiter, f.encoding, f.headers, f.rows, f.marks,
                (SELECT id FROM versions v WHERE v.file_id = f.id
                 ORDER BY version_no DESC LIMIT 1) AS latest_version_id
-            FROM files f WHERE f.id = ?""",
+            FROM files f WHERE f.id = ? AND f.deleted_at IS NULL""",
         (file_id,),
     ).fetchone()
     if row is None:
@@ -98,7 +99,7 @@ def save_draft(
         cur = conn.execute(
             """UPDATE files SET headers = ?, rows = ?, marks = ?, row_count = ?, col_count = ?,
                                 dirty = 1, updated_at = ?
-               WHERE id = ?""",
+               WHERE id = ? AND deleted_at IS NULL""",
             (_dump(headers), _dump(rows), _dump(marks), len(rows), len(headers), now(), file_id),
         )
     return cur.rowcount > 0
@@ -107,15 +108,48 @@ def save_draft(
 def rename_file(conn: sqlite3.Connection, file_id: int, name: str) -> bool:
     with conn:
         cur = conn.execute(
-            "UPDATE files SET name = ?, updated_at = ? WHERE id = ?", (name, now(), file_id)
+            "UPDATE files SET name = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", (name, now(), file_id)
         )
     return cur.rowcount > 0
 
 
-def delete_file(conn: sqlite3.Connection, file_id: int) -> bool:
+def trash_file(conn: sqlite3.Connection, file_id: int) -> bool:
+    """휴지통으로 옮긴다 (기록은 그대로 남음)."""
     with conn:
-        cur = conn.execute("DELETE FROM files WHERE id = ?", (file_id,))
+        cur = conn.execute(
+            "UPDATE files SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", (now(), file_id)
+        )
     return cur.rowcount > 0
+
+
+def list_trashed_files(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        f"SELECT {_FILE_SUMMARY_COLUMNS}, f.deleted_at FROM files f WHERE f.deleted_at IS NOT NULL"
+        " ORDER BY f.deleted_at DESC"
+    ).fetchall()
+    return [_file_summary(r) for r in rows]
+
+
+def restore_file(conn: sqlite3.Connection, file_id: int) -> bool:
+    with conn:
+        cur = conn.execute(
+            "UPDATE files SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", (file_id,)
+        )
+    return cur.rowcount > 0
+
+
+def purge_file(conn: sqlite3.Connection, file_id: int) -> bool:
+    """휴지통의 파일을 기록과 함께 완전히 지운다."""
+    with conn:
+        cur = conn.execute("DELETE FROM files WHERE id = ? AND deleted_at IS NOT NULL", (file_id,))
+    return cur.rowcount > 0
+
+
+def expired_trashed_files(conn: sqlite3.Connection, before: str) -> list[int]:
+    """before(ISO 시각) 이전에 휴지통으로 간 파일 id"""
+    return [r[0] for r in conn.execute(
+        "SELECT id FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?", (before,)
+    )]
 
 
 # ---------- versions ----------
@@ -130,7 +164,8 @@ def list_versions(conn: sqlite3.Connection, file_id: int) -> list[dict]:
 
 def get_version(conn: sqlite3.Connection, version_id: int) -> dict | None:
     row = conn.execute(
-        f"SELECT {_VERSION_SUMMARY_COLUMNS}, headers, rows, marks FROM versions WHERE id = ?",
+        f"""SELECT {_VERSION_SUMMARY_COLUMNS}, headers, rows, marks FROM versions
+            WHERE id = ? AND file_id IN (SELECT id FROM files WHERE deleted_at IS NULL)""",
         (version_id,),
     ).fetchone()
     return _version(row) if row else None
@@ -168,7 +203,10 @@ def restore_version(conn: sqlite3.Connection, version_id: int) -> int | None:
 
 def delete_version(conn: sqlite3.Connection, version_id: int) -> bool:
     with conn:
-        cur = conn.execute("DELETE FROM versions WHERE id = ?", (version_id,))
+        cur = conn.execute(
+            "DELETE FROM versions WHERE id = ? AND file_id IN (SELECT id FROM files WHERE deleted_at IS NULL)",
+            (version_id,),
+        )
     return cur.rowcount > 0
 
 
