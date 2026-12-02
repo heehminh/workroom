@@ -45,7 +45,7 @@ export function CsvEditor({ active }: { active: boolean }) {
     api.listFiles().then(setFiles).catch(fail)
   }, [fail])
 
-  const autosave = useAutosave(current?.id ?? null, table, refreshFiles)
+  const autosave = useAutosave(current?.id ?? null, table, api.saveDraft, refreshFiles)
   const { schedule } = autosave
 
   /** 사용자 편집: 표를 바꾸고 자동 저장을 예약한다. */

@@ -10,7 +10,7 @@ from ..schemas import TrashEntry, TrashRestoreResult
 
 router = APIRouter(prefix="/api/trash", tags=["trash"])
 
-Kind = Literal["file", "vault"]
+Kind = Literal["file", "vault", "doc"]
 
 
 @router.get("", response_model=list[TrashEntry])

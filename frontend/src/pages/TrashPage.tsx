@@ -4,7 +4,7 @@ import { useToast } from '../hooks/useToast'
 import { formatDateTime, formatRelative } from '../lib/format'
 import type { TrashEntry } from '../types'
 
-const KIND_LABEL: Record<TrashEntry['kind'], string> = { file: '표', vault: '보관함' }
+const KIND_LABEL: Record<TrashEntry['kind'], string> = { file: '표', doc: '문서', vault: '보관함' }
 
 /** 남은 날짜 (예: "29일 남음", "오늘 삭제") */
 function remaining(purgeAt: string): string {
@@ -12,7 +12,7 @@ function remaining(purgeAt: string): string {
   return days >= 1 ? `${days}일 남음` : '곧 삭제'
 }
 
-/** 지운 CSV 파일과 보관함 항목. 복원하거나 완전히 지운다. */
+/** 지운 CSV 파일, 문서, 보관함 항목. 복원하거나 완전히 지운다. */
 export function TrashPage({ active }: { active: boolean }) {
   const [entries, setEntries] = useState<TrashEntry[] | null>(null)
   const { notify, fail, toastElement } = useToast()
@@ -30,8 +30,8 @@ export function TrashPage({ active }: { active: boolean }) {
     try {
       const { name } = await trashApi.restore(e)
       await refresh()
-      const where = e.kind === 'file' ? '표 편집' : '파일 보관함'
-      notify(name === e.name ? `'${name}'을(를) ${where}으로 복원했습니다.` : `같은 이름이 있어 '${name}'(으)로 복원했습니다.`)
+      const where = { file: '표 편집으로', doc: '문서로', vault: '파일 보관함으로' }[e.kind]
+      notify(name === e.name ? `'${name}'을(를) ${where} 복원했습니다.` : `같은 이름이 있어 '${name}'(으)로 복원했습니다.`)
     } catch (err) {
       fail(err)
     }
@@ -65,7 +65,7 @@ export function TrashPage({ active }: { active: boolean }) {
         <header className="vault-header">
           <div>
             <h1>휴지통</h1>
-            <p className="muted small">지운 표와 보관함 파일은 30일 동안 여기 있다가 자동으로 완전히 삭제됩니다.</p>
+            <p className="muted small">지운 표·문서·보관함 파일은 30일 동안 여기 있다가 자동으로 완전히 삭제됩니다.</p>
           </div>
           <button className="btn danger" disabled={!entries?.length} onClick={empty}>
             휴지통 비우기

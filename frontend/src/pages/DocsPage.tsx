@@ -1,0 +1,396 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { docsApi } from '../api/docs'
+import { DocEditor, DocPreview } from '../components/DocEditor'
+import { SaveVersionDialog } from '../components/SaveVersionDialog'
+import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
+import { useToast } from '../hooks/useToast'
+import { formatDateTime, formatRelative } from '../lib/format'
+import type { DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
+
+const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
+const LAST_DOC_KEY = 'csv-viewer:last-doc'
+
+function readLastDoc(): number | null {
+  try {
+    const v = Number(localStorage.getItem(LAST_DOC_KEY))
+    return Number.isInteger(v) && v > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+function writeLastDoc(id: number | null) {
+  try {
+    if (id === null) localStorage.removeItem(LAST_DOC_KEY)
+    else localStorage.setItem(LAST_DOC_KEY, String(id))
+  } catch {
+    /* 저장소를 못 써도 동작에는 지장 없음 */
+  }
+}
+
+/** 문서 이름 입력. 바깥에서 이름이 바뀌면 key 로 새로 만든다. */
+function TitleInput({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [value, setValue] = useState(name)
+  const commit = () => {
+    const trimmed = value.trim()
+    if (trimmed && trimmed !== name) onRename(trimmed)
+    else setValue(name)
+  }
+  return (
+    <input
+      className="title-input"
+      value={value}
+      aria-label="문서 이름"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  )
+}
+
+/** 버전 내용 미리보기 (읽기 전용) */
+function PreviewDialog({ version, onClose, onRestore }: {
+  version: DocVersionDetail | null
+  onClose: () => void
+  onRestore: (v: DocVersionSummary) => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = dialog.current
+    if (!d) return
+    if (version && !d.open) d.showModal()
+    else if (!version && d.open) d.close()
+  }, [version])
+  return (
+    <dialog ref={dialog} className="dialog wide doc-preview-dialog" onClose={onClose}>
+      {version && (
+        <>
+          <div className="dialog-head">
+            <h2>
+              v{version.version_no} 미리보기{' '}
+              <span className="muted small">{formatDateTime(version.created_at)}</span>
+            </h2>
+          </div>
+          {version.note && <p className="version-note">{version.note}</p>}
+          <div className="doc-preview-body">
+            <DocPreview key={version.id} content={version.content} />
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={onClose}>
+              닫기
+            </button>
+            <button type="button" className="btn primary" onClick={() => onRestore(version)}>
+              이 버전으로 복원
+            </button>
+          </div>
+        </>
+      )}
+    </dialog>
+  )
+}
+
+/**
+ * 문서 편집기: 서식 있는 글을 쓰고 자동 저장한다. 표 편집과 같은 방식으로
+ * '버전 저장'으로 기록을 남기고, 지우면 휴지통으로 간다.
+ */
+export function DocsPage({ active }: { active: boolean }) {
+  const [docs, setDocs] = useState<DocSummary[]>([])
+  const [current, setCurrent] = useState<DocDetail | null>(null)
+  const [html, setHtml] = useState('')
+  /** 불러올 때마다 올려서 편집기를 새로 만든다 (실행 취소 기록도 함께 초기화) */
+  const [loadSeq, setLoadSeq] = useState(0)
+  const [showHistory, setShowHistory] = useState(false)
+  const [versions, setVersions] = useState<DocVersionSummary[]>([])
+  const [versionsSeq, setVersionsSeq] = useState(0)
+  const [preview, setPreview] = useState<DocVersionDetail | null>(null)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const triedLast = useRef(false)
+  const { notify, fail, toastElement } = useToast()
+
+  const refreshDocs = useCallback(() => {
+    docsApi.list().then(setDocs).catch(() => {})
+  }, [])
+  const autosave = useAutosave(current?.id ?? null, html, docsApi.saveDraft, refreshDocs)
+  const reloadVersions = () => setVersionsSeq((n) => n + 1)
+
+  const load = useCallback(
+    (doc: DocDetail) => {
+      autosave.reset()
+      setCurrent(doc)
+      setHtml(doc.content)
+      setLoadSeq((n) => n + 1)
+      writeLastDoc(doc.id)
+    },
+    [autosave],
+  )
+
+  const openDoc = useCallback(
+    async (id: number) => {
+      try {
+        await autosave.flush()
+      } catch (e) {
+        fail(e)
+        return
+      }
+      try {
+        load(await docsApi.get(id))
+      } catch (e) {
+        fail(e)
+      }
+    },
+    [autosave, load, fail],
+  )
+
+  // 화면이 보일 때마다 목록을 새로 읽는다. 처음에는 마지막으로 연 문서를 다시 연다.
+  useEffect(() => {
+    if (!active) return
+    docsApi
+      .list()
+      .then((list) => {
+        setDocs(list)
+        if (triedLast.current) return
+        triedLast.current = true
+        const last = readLastDoc()
+        const target = list.find((d) => d.id === last) ?? list[0]
+        if (target) void openDoc(target.id)
+      })
+      .catch(fail)
+  }, [active, fail, openDoc])
+
+  useEffect(() => {
+    if (!showHistory || !current) return
+    docsApi.listVersions(current.id).then(setVersions).catch(fail)
+  }, [showHistory, current, versionsSeq, fail])
+
+  const onChange = useCallback(
+    (next: string) => {
+      setHtml(next)
+      autosave.schedule()
+    },
+    [autosave],
+  )
+
+  const createDoc = async () => {
+    try {
+      await autosave.flush()
+      const doc = await docsApi.create()
+      load(doc)
+      refreshDocs()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const rename = async (name: string) => {
+    if (!current) return
+    try {
+      const s = await docsApi.rename(current.id, name)
+      setCurrent((c) => (c && c.id === s.id ? { ...c, name: s.name } : c))
+      refreshDocs()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const deleteDoc = async (d: DocSummary) => {
+    if (!confirm(`'${d.name}'을(를) 휴지통으로 옮길까요? 30일 안에는 휴지통에서 되살릴 수 있습니다.`)) return
+    try {
+      if (current?.id === d.id) {
+        await autosave.flush()
+        autosave.reset()
+      }
+      await docsApi.remove(d.id)
+      if (current?.id === d.id) {
+        setCurrent(null)
+        setHtml('')
+        writeLastDoc(null)
+      }
+      refreshDocs()
+      notify(`'${d.name}'을(를) 휴지통으로 옮겼습니다.`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const saveVersion = async (note: string) => {
+    if (!current) return
+    try {
+      await autosave.flush()
+      const v = await docsApi.saveVersion(current.id, note)
+      setSaveOpen(false)
+      refreshDocs()
+      reloadVersions()
+      notify(`v${v.version_no}을(를) 저장했습니다.`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const restoreVersion = async (v: DocVersionSummary) => {
+    if (!current) return
+    if (!confirm(`v${v.version_no}(으)로 복원할까요? 지금 내용은 새 버전으로 남지 않으니, 필요하면 먼저 버전 저장하세요.`)) return
+    try {
+      await autosave.flush()
+      const restored = await docsApi.restoreVersion(v.id)
+      load(await docsApi.get(current.id))
+      setPreview(null)
+      refreshDocs()
+      reloadVersions()
+      notify(`v${v.version_no}을(를) 복원해 v${restored.version_no}(으)로 저장했습니다.`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const deleteVersion = async (v: DocVersionSummary) => {
+    if (!confirm(`v${v.version_no}을(를) 기록에서 지울까요?`)) return
+    try {
+      await docsApi.deleteVersion(v.id)
+      refreshDocs()
+      reloadVersions()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const showVersion = async (v: DocVersionSummary) => {
+    try {
+      setPreview(await docsApi.getVersion(v.id))
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  // Ctrl+S: 버전 저장 (이 화면이 보일 때만)
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return
+      e.preventDefault()
+      if (current && !document.querySelector('dialog[open]')) setSaveOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, current])
+
+  const summary = current ? docs.find((d) => d.id === current.id) : undefined
+
+  return (
+    <div className={`app docs ${showHistory && current ? 'with-history' : ''}`} hidden={!active}>
+      <aside className="sidebar">
+        <button className="btn primary block" onClick={createDoc}>
+          새 문서
+        </button>
+        <h2 className="section-title">문서</h2>
+        {docs.length === 0 ? (
+          <p className="muted small">아직 문서가 없습니다.</p>
+        ) : (
+          <ul className="file-list">
+            {docs.map((d) => (
+              <li key={d.id} className={d.id === current?.id ? 'active' : undefined}>
+                <button className="file-item" onClick={() => void openDoc(d.id)}>
+                  <span className="file-name">
+                    {d.dirty && <span className="dot" title="버전으로 저장하지 않은 변경사항" />}
+                    {d.name}
+                  </span>
+                  <span className="file-meta">
+                    {d.chars.toLocaleString()}자 · 버전 {d.version_count} · {formatRelative(d.updated_at)}
+                  </span>
+                </button>
+                <button className="icon-btn danger" title="휴지통으로" onClick={() => void deleteDoc(d)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+
+      <main className="main">
+        {current ? (
+          <>
+            <header className="toolbar">
+              <TitleInput key={current.name} name={current.name} onRename={rename} />
+              <span
+                className={`status ${autosave.status === 'error' ? 'error' : ''}`}
+                title={autosave.status === 'error' ? '서버가 켜져 있는지 확인하세요. 다음 편집 때 다시 시도합니다.' : undefined}
+              >
+                {summary?.dirty && (
+                  <span className="badge warn" title="마지막 버전 이후 바뀐 내용이 있습니다. '버전 저장'으로 기록에 남기세요.">
+                    버전 미저장
+                  </span>
+                )}
+                {STATUS_TEXT[autosave.status]}
+              </span>
+              <div className="toolbar-actions">
+                <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
+                  기록
+                </button>
+                <button className="btn primary" onClick={() => setSaveOpen(true)} title="Ctrl+S">
+                  버전 저장
+                </button>
+              </div>
+            </header>
+            <DocEditor key={`${current.id}:${loadSeq}`} initialContent={html} onChange={onChange} />
+          </>
+        ) : (
+          <div className="empty">
+            <div className="empty-box">
+              <h1>문서</h1>
+              <p className="muted">서식 있는 글을 쓰고, 자동 저장과 버전 기록으로 지킵니다.</p>
+              <button className="btn primary" onClick={createDoc}>
+                새 문서 만들기
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {showHistory && current && (
+        <aside className="history">
+          <h2 className="section-title">편집 기록</h2>
+          <p className="muted small">'버전 저장'을 누를 때마다 여기에 남습니다. 보기로 내용을 확인하고 복원할 수 있습니다.</p>
+          <ol className="version-list">
+            {versions.map((v, i) => {
+              const prev = versions[i + 1]
+              const delta = prev ? v.chars - prev.chars : null
+              return (
+                <li key={v.id}>
+                  <div className="version-head">
+                    <strong>v{v.version_no}</strong>
+                    <span className={`badge kind-${v.kind}`}>{VERSION_KIND[v.kind]}</span>
+                    {i === 0 && <span className="badge latest">최신</span>}
+                    <time className="muted small" title={formatDateTime(v.created_at)}>
+                      {formatRelative(v.created_at)}
+                    </time>
+                  </div>
+                  {v.note && <p className="version-note">{v.note}</p>}
+                  <div className="chips">
+                    {delta !== null && (
+                      <span className="chip">{delta === 0 ? '글자 수 같음' : delta > 0 ? `+${delta.toLocaleString()}자` : `−${(-delta).toLocaleString()}자`}</span>
+                    )}
+                    <span className="muted small">{v.chars.toLocaleString()}자</span>
+                  </div>
+                  <div className="version-actions">
+                    <button className="btn small" onClick={() => void showVersion(v)}>
+                      보기
+                    </button>
+                    <button className="btn small" onClick={() => void restoreVersion(v)}>
+                      복원
+                    </button>
+                    <button className="btn small danger" onClick={() => void deleteVersion(v)}>
+                      삭제
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </aside>
+      )}
+
+      <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
+      <PreviewDialog version={preview} onClose={() => setPreview(null)} onRestore={(v) => void restoreVersion(v)} />
+      {toastElement}
+    </div>
+  )
+}

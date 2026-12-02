@@ -87,6 +87,33 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_vault_tags_tag ON vault_tags(tag);
     """,
+    # 6: 문서 편집기. 본문은 HTML (편집기가 쓰는 제한된 태그만). 구조는 files/versions 와 같다.
+    """
+    CREATE TABLE docs (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT    NOT NULL,
+        content      TEXT    NOT NULL DEFAULT '',  -- 작업 중인 초안 (HTML)
+        chars        INTEGER NOT NULL DEFAULT 0,   -- 글자 수 (공백 제외, 목록 표시용)
+        dirty        INTEGER NOT NULL DEFAULT 0,
+        version_seq  INTEGER NOT NULL DEFAULT 0,
+        created_at   TEXT    NOT NULL,
+        updated_at   TEXT    NOT NULL,
+        deleted_at   TEXT
+    );
+
+    CREATE TABLE doc_versions (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id      INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+        version_no  INTEGER NOT NULL,
+        kind        TEXT    NOT NULL CHECK (kind IN ('create', 'import', 'save', 'restore')),
+        note        TEXT    NOT NULL DEFAULT '',
+        content     TEXT    NOT NULL,
+        chars       INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT    NOT NULL,
+        UNIQUE (doc_id, version_no)
+    );
+    CREATE INDEX idx_doc_versions_doc ON doc_versions(doc_id, version_no DESC);
+    """,
 ]
 
 

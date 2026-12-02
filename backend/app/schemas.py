@@ -128,7 +128,7 @@ class VaultStats(BaseModel):
 # ---------- 휴지통 ----------
 
 class TrashEntry(BaseModel):
-    kind: Literal["file", "vault"]  # file: 표 편집 CSV / vault: 보관함 항목
+    kind: Literal["file", "vault", "doc"]  # file: 표 편집 CSV / vault: 보관함 항목 / doc: 문서
     id: int
     name: str
     detail: str  # 예: "120행 · 5열 · 버전 3개", "1.2MB · 버전 2개"
@@ -157,3 +157,47 @@ class BackupStatus(BaseModel):
     last: BackupSnapshot | None
     running: bool
     last_error: str | None
+
+
+# ---------- 문서 편집기 ----------
+
+# 본문 HTML 최대 길이 (그림을 넣으면 base64 로 들어가 커진다)
+MAX_DOC_CHARS = 30_000_000
+
+
+class DocSummary(BaseModel):
+    id: int
+    name: str
+    chars: int  # 공백 제외 글자 수
+    dirty: bool
+    version_count: int
+    created_at: str
+    updated_at: str
+
+
+class DocDetail(DocSummary):
+    content: str  # HTML
+    latest_version_id: int | None
+
+
+class DocCreate(BaseModel):
+    name: str = Field(default="제목 없는 문서", min_length=1, max_length=255)
+    content: str = Field(default="", max_length=MAX_DOC_CHARS)
+
+
+class DocDraft(BaseModel):
+    content: str = Field(max_length=MAX_DOC_CHARS)
+
+
+class DocVersionSummary(BaseModel):
+    id: int
+    doc_id: int
+    version_no: int
+    kind: Literal["create", "import", "save", "restore"]
+    note: str
+    chars: int
+    created_at: str
+
+
+class DocVersionDetail(DocVersionSummary):
+    content: str

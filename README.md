@@ -1,7 +1,7 @@
 # CSV 편집기
 
 CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집본을 **버전 기록**으로 남기는 개인용 웹앱.
-PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파일 보관함**도 있다. (상단 탭으로 전환)
+서식 있는 글을 쓰는 **문서** 편집기와, PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파일 보관함**도 있다. (상단 탭으로 전환)
 화면 오른쪽 위에서 **자동 / 라이트 / 다크** 테마를 고를 수 있다 (자동은 윈도우 설정을 따름, 선택은 이 브라우저에 기억됨).
 
 ## 표 편집
@@ -36,6 +36,14 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
     바뀐 셀을 하나하나 보여줌 (위치, 이전 값 → 이후 값, 강조 색, 추가/삭제된 행·열). 값/강조/행·열 탭으로 거를 수 있음
 - 다운로드: UTF-8 BOM을 붙여서 내보내 엑셀에서도 한글이 깨지지 않음
 
+## 문서
+
+- 워드처럼 서식 있는 글 쓰기: 제목 1~3, 굵게·기울임·밑줄·취소선·형광펜, 정렬, 글머리 기호·번호 목록, 인용, 코드, 구분선
+- 링크(🔗 버튼, 편집 중에는 Ctrl+클릭으로 새 탭에서 열기), 그림 넣기(5MB 까지, 문서 안에 함께 저장), 표 넣기(행·열 추가/삭제, 열 너비 끌어서 조절)
+- 표 편집과 같은 방식: 쓰는 대로 **자동 저장**, `버전 저장`(Ctrl+S)으로 기록을 남기고 `기록`에서 **보기 / 복원 / 삭제**
+- 아래쪽에 글자 수(공백 제외 / 포함)와 단어 수. 다시 열면 마지막으로 보던 문서가 열린다
+- 지우면 휴지통으로 가고, 백업에도 포함된다
+
 ## 파일 보관함
 
 - 아무 파일이나 여러 개 한꺼번에 올리기 (버튼 또는 끌어다 놓기, 업로드 진행률 표시)
@@ -53,7 +61,7 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
 
 ## 휴지통
 
-- 표 편집의 CSV 파일이나 보관함 항목을 지우면 바로 사라지지 않고 **휴지통**(상단 탭)으로 간다
+- 표 편집의 CSV 파일, 문서, 보관함 항목을 지우면 바로 사라지지 않고 **휴지통**(상단 탭)으로 간다
 - 휴지통에서 **복원**하면 편집 기록·버전까지 그대로 돌아온다. 보관함 항목은 그사이 같은 이름이 생겼으면 `이름 (복원).pdf` 로 복원
 - **30일**이 지나면 자동으로 완전히 삭제 (서버가 켜져 있는 동안 1시간마다와 휴지통을 열 때 정리, `CSV_VIEWER_TRASH_DAYS` 로 변경)
 - `완전 삭제` / `휴지통 비우기` 는 되돌릴 수 없다. 보관함 파일 내용은 이때 디스크에서도 지워진다
@@ -125,7 +133,7 @@ npm test                                 :: 단위 테스트 (Vitest, src/**/*.t
 화면 오른쪽 위 `● 백업 3시간 전` 을 누르면 상태 확인과 **지금 백업**이 가능하다.
 
 - 기본 위치: OneDrive 가 있으면 `OneDrive\CSV Viewer Backup` (PC 가 고장 나도 클라우드에 남음), 없으면 `문서\CSV Viewer Backup`
-- `csv_viewer-YYYYMMDD-HHMMSS.zip`: 그 시점의 DB(표·편집 기록·보관함 목록·태그·휴지통). **최근 14개**만 남김
+- `csv_viewer-YYYYMMDD-HHMMSS.zip`: 그 시점의 DB(표·편집 기록·문서·보관함 목록·태그·휴지통). **최근 14개**만 남김
 - `files/`: 보관함 파일 내용. 바뀌지 않는 파일이라 **새 파일만 복사**하고, 원본에서 지운 파일도 지우지 않는다
   (예전 스냅샷이 쓸 수 있으므로. 공간이 아까우면 직접 지워도 되지만 그러면 예전 스냅샷의 그 파일은 복원 불가)
 - 표시등: 초록 = 정상, 주황 = 48시간 넘게 백업 없음(서버가 꺼져 있었음), 빨강 = 마지막 백업 실패
@@ -172,21 +180,24 @@ backend/
     diff.py          두 표의 변경 요약 계산
     table.py         강조 색 목록, marks 모양 맞추기
     blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
+    docs_repo.py     문서 SQL (문서/버전, 글자 수 계산)
     vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
     backup.py        자동 백업 (DB 스냅샷 zip, 보관함 파일 복사, 오래된 것 정리, 1시간마다 확인)
-    routers/         /api/files, /api/versions, /api/vault, /api/trash 엔드포인트
+    routers/         /api/files, /api/versions, /api/docs, /api/doc-versions, /api/vault, /api/trash 엔드포인트
   run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
 frontend/
   src/
-    App.tsx          상단 탭 (#/ = 표 편집, #/vault = 파일 보관함)
+    App.tsx          상단 탭 (#/ = 표 편집, #/docs = 문서, #/vault = 파일 보관함, #/trash = 휴지통)
     pages/
       CsvEditor.tsx  표 편집 화면 상태와 동작 (열기, 업로드, 버전 저장/복원/비교)
+      DocsPage.tsx   문서 화면 (목록, 자동 저장, 버전 기록·미리보기·복원). TipTap 이 무거워 따로 불러옴
       VaultPage.tsx  파일 보관함 화면 (목록, 업로드 대기열, 검색)
       TrashPage.tsx  휴지통 화면 (복원, 완전 삭제, 비우기)
     api/client.ts    표 편집 API 호출
+    api/docs.ts      문서 API 호출
     api/vault.ts     보관함 API 호출 (업로드는 진행률 때문에 XMLHttpRequest)
     types.ts         API 타입 (backend/app/schemas.py 와 맞출 것)
     lib/marks.ts     강조 색 목록 (backend/app/table.py 와 맞출 것)
@@ -195,7 +206,8 @@ frontend/
       useAutosave.ts 초안 자동 저장
       useToast.tsx   화면 아래 알림
       useTheme.ts    테마 선택 (html[data-theme] 과 localStorage, index.html 의 첫 화면 스크립트와 같은 키)
-    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, DiffDialog(변경 내역), SaveVersionDialog, VaultDetail
+    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, DiffDialog(변경 내역), SaveVersionDialog, VaultDetail,
+                     DocEditor(TipTap 서식 편집기 + 서식 도구 막대)
     lib/tableDiff.ts 두 표의 셀 단위 차이 계산 (위치 기준)
     index.css        스타일. 색은 맨 위 :root 에 light-dark(라이트, 다크) 로 정의
 ```
@@ -208,6 +220,8 @@ frontend/
   - `kind`: `upload`(최초 업로드), `save`(직접 저장), `restore`(복원)
   - 버전 번호는 삭제해도 재사용하지 않음 (`files.version_seq`)
 - 표 데이터는 JSON 문자열로 저장한다. 행·열은 위치(인덱스) 기준으로 비교한다.
+- `docs` / `doc_versions`: 문서도 같은 구조. 본문은 편집기가 만든 **HTML**(그림은 base64 로 안에 포함), `chars` 는 공백 제외 글자 수
+  - `kind`: `create`(새 문서), `import`(가져오기), `save`, `restore`
 
 ### API
 
@@ -226,6 +240,15 @@ frontend/
 | POST | `/api/versions/{id}/restore` | 그 버전으로 되돌리고 `restore` 버전 기록 |
 | DELETE | `/api/versions/{id}` | 버전 삭제 |
 | GET | `/api/versions/{id}/export` | 그 버전을 CSV로 다운로드 |
+| GET | `/api/docs` | 문서 목록 |
+| POST | `/api/docs` | 새 문서 `{name?, content?}` → v1 생성 |
+| GET | `/api/docs/{id}` | 문서 + 현재 본문 |
+| PUT | `/api/docs/{id}/draft` | 본문 자동 저장 `{content}` |
+| PATCH | `/api/docs/{id}` | 이름 변경 `{name}` |
+| DELETE | `/api/docs/{id}` | 휴지통으로 옮김 |
+| GET / POST | `/api/docs/{id}/versions` | 버전 목록 / 버전 저장 `{note}` |
+| GET / DELETE | `/api/doc-versions/{id}` | 버전 내용 / 삭제 |
+| POST | `/api/doc-versions/{id}/restore` | 그 버전으로 되돌리고 `restore` 버전 기록 |
 | GET | `/api/vault/items?q=&tag=` | 보관함 목록 (`q`: 이름·메모·태그 검색, `tag`: 이 태그만) |
 | GET | `/api/vault/tags` | 태그와 붙은 파일 수 `[{tag, count}]` |
 | POST | `/api/vault/items` | 파일 올리기 (multipart `file`, 선택 `note`, `tags` 여러 개). 같은 이름이면 새 버전 (태그는 새 항목일 때만) |
@@ -236,7 +259,7 @@ frontend/
 | DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
 | GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 (용량은 휴지통 포함) |
-| GET | `/api/trash` | 휴지통 목록 `[{kind: file\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |
+| GET | `/api/trash` | 휴지통 목록 `[{kind: file\|doc\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |
 | POST | `/api/trash/{kind}/{id}/restore` | 복원 → `{name}` |
 | DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |
 | DELETE | `/api/trash` | 휴지통 비우기 |
@@ -247,7 +270,7 @@ frontend/
 
 ## 유지보수 메모
 
-- **휴지통**: 지우면 `files.deleted_at` / `vault_items.deleted_at` 에 시각만 적는다. 새 SQL 을 짤 때
+- **휴지통**: 지우면 `files.deleted_at` / `docs.deleted_at` / `vault_items.deleted_at` 에 시각만 적는다. 새 SQL 을 짤 때
   목록·조회에는 `deleted_at IS NULL` 조건을 꼭 넣을 것 (안 넣으면 지운 항목이 보인다).
 - **테스트와 백업**: 테스트는 `create_app(backup_dir=None)` 으로 만들어서 실제 백업 폴더(OneDrive)에 쓰지 않는다.
   새 테스트 픽스처를 만들 때도 꼭 `backup_dir` 를 None 이나 tmp 폴더로 줄 것.

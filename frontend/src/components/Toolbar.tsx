@@ -1,13 +1,6 @@
 import { useState } from 'react'
-import type { SaveStatus } from '../hooks/useAutosave'
+import { STATUS_TEXT, type SaveStatus } from '../hooks/useAutosave'
 
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  idle: '',
-  pending: '편집 중…',
-  saving: '저장 중…',
-  saved: '자동 저장됨',
-  error: '자동 저장 실패',
-}
 
 interface Props {
   name: string

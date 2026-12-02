@@ -1,9 +1,9 @@
-"""휴지통: 표 편집 파일과 보관함 항목을 함께 다룬다. (SQL 은 repo.py / vault_repo.py 에 있다)"""
+"""휴지통: 표 편집 파일, 보관함 항목, 문서를 함께 다룬다. (SQL 은 repo.py / vault_repo.py / docs_repo.py 에 있다)"""
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import repo, vault_repo
+from . import docs_repo, repo, vault_repo
 from .blobs import BlobStore
 
 
@@ -39,6 +39,11 @@ def list_entries(conn: sqlite3.Connection, keep_days: int) -> list[dict]:
             "kind": "vault", "id": item["id"], "name": item["name"], "deleted_at": item["deleted_at"],
             "detail": f"{size} · 버전 {item['version_count']}개",
         })
+    for d in docs_repo.list_trashed_docs(conn):
+        entries.append({
+            "kind": "doc", "id": d["id"], "name": d["name"], "deleted_at": d["deleted_at"],
+            "detail": f"{d['chars']:,}자 · 버전 {d['version_count']}개",
+        })
     for e in entries:
         e["purge_at"] = _iso(_parse(e["deleted_at"]) + timedelta(days=keep_days))
     entries.sort(key=lambda e: e["deleted_at"], reverse=True)
@@ -51,6 +56,8 @@ def restore(conn: sqlite3.Connection, kind: str, entry_id: int) -> str | None:
         if not repo.restore_file(conn, entry_id):
             return None
         return repo.get_file(conn, entry_id)["name"]
+    if kind == "doc":
+        return docs_repo.restore_doc(conn, entry_id)
     return vault_repo.restore_item(conn, entry_id)
 
 
@@ -58,6 +65,8 @@ def purge(conn: sqlite3.Connection, files_dir: Path, kind: str, entry_id: int) -
     """완전히 지운다. 보관함 항목은 다른 곳에서 쓰지 않는 파일 내용도 디스크에서 지운다."""
     if kind == "file":
         return repo.purge_file(conn, entry_id)
+    if kind == "doc":
+        return docs_repo.purge_doc(conn, entry_id)
     orphaned = vault_repo.purge_item(conn, entry_id)
     if orphaned is None:
         return False
@@ -80,4 +89,6 @@ def purge_expired(conn: sqlite3.Connection, files_dir: Path, keep_days: int, now
         count += purge(conn, files_dir, "file", file_id)
     for item_id in vault_repo.expired_trashed_items(conn, before):
         count += purge(conn, files_dir, "vault", item_id)
+    for doc_id in docs_repo.expired_trashed_docs(conn, before):
+        count += purge(conn, files_dir, "doc", doc_id)
     return count

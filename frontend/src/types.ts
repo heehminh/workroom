@@ -100,8 +100,8 @@ export interface VaultStats {
 // ---------- 휴지통 ----------
 
 export interface TrashEntry {
-  /** file: 표 편집 CSV / vault: 보관함 항목 */
-  kind: 'file' | 'vault'
+  /** file: 표 편집 CSV / vault: 보관함 항목 / doc: 문서 */
+  kind: 'file' | 'vault' | 'doc'
   id: number
   name: string
   detail: string
@@ -123,4 +123,39 @@ export interface BackupStatus {
   last: { name: string; size: number; created_at: string } | null
   running: boolean
   last_error: string | null
+}
+
+// ---------- 문서 편집기 ----------
+
+export interface DocSummary {
+  id: number
+  name: string
+  /** 공백 제외 글자 수 */
+  chars: number
+  dirty: boolean
+  version_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface DocDetail extends DocSummary {
+  /** 본문 HTML */
+  content: string
+  latest_version_id: number | null
+}
+
+export type DocVersionKind = 'create' | 'import' | 'save' | 'restore'
+
+export interface DocVersionSummary {
+  id: number
+  doc_id: number
+  version_no: number
+  kind: DocVersionKind
+  note: string
+  chars: number
+  created_at: string
+}
+
+export interface DocVersionDetail extends DocVersionSummary {
+  content: string
 }
