@@ -1,6 +1,9 @@
 # CSV 편집기
 
 CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집본을 **버전 기록**으로 남기는 개인용 웹앱.
+PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파일 보관함**도 있다. (상단 탭으로 전환)
+
+## 표 편집
 
 - 업로드: UTF-8 / EUC-KR(엑셀 한글 CSV) 인코딩, `,` `;` 탭 `|` 구분자 자동 인식
 - 편집: 셀·열 이름 수정, 행 삽입/삭제, 열 추가/삭제, 검색, 100행 단위 페이지
@@ -14,6 +17,17 @@ CSV 파일을 올려서 보고, 브라우저에서 바로 편집하고, 편집�
   - 마지막 버전과 달라진 셀(값 또는 강조 색)은 모서리에 주황색 삼각형, 새 행은 행 번호 왼쪽에 초록 줄로 표시
   - 원하는 버전과 **비교** / **복원** / 해당 버전만 **다운로드** / 삭제
 - 다운로드: UTF-8 BOM을 붙여서 내보내 엑셀에서도 한글이 깨지지 않음
+
+## 파일 보관함
+
+- 아무 파일이나 여러 개 한꺼번에 올리기 (버튼 또는 끌어다 놓기, 업로드 진행률 표시)
+- 원본을 바이트 그대로 보관하고 다운로드 (최대 500MB, `CSV_VIEWER_MAX_FILE` 로 변경)
+- **같은 이름으로 다시 올리면 새 버전**으로 쌓임 (대소문자 무시). 최신 버전과 내용이 똑같으면 건너뜀
+  - 상세 패널의 `새 버전 올리기` 로 이름이 다른 파일을 특정 항목의 새 버전으로 올릴 수도 있음
+  - 이전 버전도 언제든 다운로드 / 삭제 가능 (마지막 남은 버전은 항목 삭제로)
+- PDF · 이미지(PNG, JPG, GIF, WEBP, BMP) · 텍스트는 브라우저에서 바로 미리보기
+  - HTML, SVG 처럼 스크립트를 담을 수 있는 형식은 보안상 미리보기 없이 다운로드만
+- 이름 변경, 메모, 이름·메모 검색, 전체 사용 용량 표시
 
 ## 기술 스택
 
@@ -58,7 +72,11 @@ npm run lint                             :: oxlint
 
 ## 데이터와 백업
 
-모든 파일과 편집 기록은 `backend/data/csv_viewer.db` 한 파일에 있다. **이 폴더를 복사하면 백업**이 된다.
+모든 데이터는 `backend/data/` 폴더 안에 있다. **이 폴더를 통째로 복사하면 백업**이 된다.
+
+- `csv_viewer.db`: CSV 표·편집 기록, 보관함 목록·메모·버전 정보
+- `files/`: 보관함 파일 내용. 파일 이름이 내용의 SHA-256 해시라서 같은 파일은 한 번만 저장된다.
+  DB 와 짝이 맞아야 하므로 둘을 **같이** 복사·복원할 것
 (서버를 끈 상태에서 복사하는 것이 안전하다. `-wal`, `-shm` 파일이 있으면 같이 복사.)
 
 환경변수로 위치를 바꿀 수 있다:
@@ -68,7 +86,9 @@ npm run lint                             :: oxlint
 | `CSV_VIEWER_PORT` | `8765` | 서버 포트 (`start.cmd`, `dev.cmd`, Vite 프록시가 함께 사용) |
 | `CSV_VIEWER_DB` | `backend/data/csv_viewer.db` | DB 파일 경로 |
 | `CSV_VIEWER_FRONTEND` | `frontend/dist` | 서빙할 빌드 폴더 |
-| `CSV_VIEWER_MAX_UPLOAD` | `52428800` (50MB) | 업로드 최대 바이트 |
+| `CSV_VIEWER_MAX_UPLOAD` | `52428800` (50MB) | CSV 업로드 최대 바이트 |
+| `CSV_VIEWER_FILES` | `backend/data/files` | 보관함 파일 저장 폴더 |
+| `CSV_VIEWER_MAX_FILE` | `524288000` (500MB) | 보관함 업로드 최대 바이트 |
 
 ## 구조
 
@@ -82,19 +102,26 @@ backend/
     csv_io.py        CSV 인코딩·구분자 감지, 파싱, 내보내기
     diff.py          두 표의 변경 요약 계산
     table.py         강조 색 목록, marks 모양 맞추기
+    blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
+    vault_repo.py    보관함 SQL (항목/버전, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
-    routers/         /api/files, /api/versions 엔드포인트
+    routers/         /api/files, /api/versions, /api/vault 엔드포인트
   tests/             pytest
 frontend/
   src/
-    App.tsx          화면 전체 상태와 동작 (열기, 업로드, 버전 저장/복원/비교)
-    api/client.ts    백엔드 API 호출
+    App.tsx          상단 탭 (#/ = 표 편집, #/vault = 파일 보관함)
+    pages/
+      CsvEditor.tsx  표 편집 화면 상태와 동작 (열기, 업로드, 버전 저장/복원/비교)
+      VaultPage.tsx  파일 보관함 화면 (목록, 업로드 대기열, 검색)
+    api/client.ts    표 편집 API 호출
+    api/vault.ts     보관함 API 호출 (업로드는 진행률 때문에 XMLHttpRequest)
     types.ts         API 타입 (backend/app/schemas.py 와 맞출 것)
     lib/marks.ts     강조 색 목록 (backend/app/table.py 와 맞출 것)
     hooks/
       useTable.ts    표 편집 상태 (reducer)
       useAutosave.ts 초안 자동 저장
-    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, SaveVersionDialog
+      useToast.tsx   화면 아래 알림
+    components/      Sidebar, Toolbar, DataGrid, HistoryPanel, SaveVersionDialog, VaultDetail
     index.css        스타일 (라이트/다크 모드)
 ```
 
@@ -125,12 +152,26 @@ frontend/
 | DELETE | `/api/versions/{id}` | 버전 삭제 |
 | GET | `/api/versions/{id}/export` | 그 버전을 CSV로 다운로드 |
 
+| GET | `/api/vault/items?q=` | 보관함 목록 (이름·메모 검색) |
+| POST | `/api/vault/items` | 파일 올리기 (multipart `file`, 선택 `note`). 같은 이름이면 새 버전 |
+| GET | `/api/vault/items/{id}` | 항목 + 버전 목록 |
+| POST | `/api/vault/items/{id}/versions` | 이 항목에 새 버전 올리기 |
+| PATCH | `/api/vault/items/{id}` | 이름·메모 변경 `{name?, note?}` |
+| DELETE | `/api/vault/items/{id}` | 항목과 모든 버전 삭제 |
+| DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
+| GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
+| GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 |
+
 서버 실행 중에는 http://127.0.0.1:8765/docs 에서 API를 직접 호출해 볼 수 있다.
 
 ## 유지보수 메모
 
 - **DB 스키마 변경**: `backend/app/db.py` 의 `MIGRATIONS` 리스트 **끝에 새 SQL을 추가**한다. 기존 항목은 고치지 않는다.
   앱이 시작될 때 아직 적용되지 않은 것만 실행된다 (`PRAGMA user_version` 으로 추적).
+- **보관함 미리보기 형식 추가**: `backend/app/vault_repo.py` 의 `PREVIEWABLE_TYPES`. 스크립트를 실행할 수 있는 형식
+  (HTML, SVG, XML 등)은 같은 주소에서 열리면 위험하므로 넣지 않는다.
+- **보관함 파일 지우기**: 버전·항목을 지울 때 다른 버전이 쓰지 않는 파일만 디스크에서 지운다
+  (`vault_repo.delete_*` 가 지울 해시 목록을 돌려줌). `files/` 폴더의 파일을 직접 지우면 다운로드가 410 오류가 된다.
 - **API 응답 필드 변경**: `backend/app/schemas.py` 와 `frontend/src/types.ts` 를 함께 고친다.
 - **강조 색 추가/변경**: `backend/app/table.py` 의 `MARK_COLORS`, `frontend/src/lib/marks.ts`,
   `frontend/src/index.css` 의 `--mark-<이름>` 변수(라이트·다크 둘 다)와 `.mark-<이름>` 클래스를 함께 고친다.

@@ -121,6 +121,7 @@ export function DataGrid({ headers, rows, marks, baseline, query, dispatch }: Pr
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[0-5]$/.test(e.code)) return
       if (document.querySelector('dialog[open]')) return
+      if (!container.current?.offsetParent) return // 표가 화면에 안 보이면 (다른 탭) 무시
       e.preventDefault()
       const n = Number(e.code.slice(5))
       applyMarkRef.current(n === 0 ? '' : MARK_COLORS[n - 1].id)

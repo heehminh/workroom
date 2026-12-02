@@ -47,6 +47,32 @@ MIGRATIONS: list[str] = [
     ALTER TABLE files    ADD COLUMN marks TEXT NOT NULL DEFAULT '[]';
     ALTER TABLE versions ADD COLUMN marks TEXT NOT NULL DEFAULT '[]';
     """,
+    # 3: 파일 보관함. 파일 내용은 디스크(blobs.py)에, 여기엔 목록과 버전 정보만 둔다.
+    """
+    CREATE TABLE vault_items (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT    NOT NULL,              -- 표시 이름. 같은 이름으로 올리면 새 버전이 된다
+        note         TEXT    NOT NULL DEFAULT '',
+        version_seq  INTEGER NOT NULL DEFAULT 0,
+        created_at   TEXT    NOT NULL,
+        updated_at   TEXT    NOT NULL
+    );
+    CREATE INDEX idx_vault_items_name ON vault_items(name COLLATE NOCASE);
+
+    CREATE TABLE vault_versions (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id        INTEGER NOT NULL REFERENCES vault_items(id) ON DELETE CASCADE,
+        version_no     INTEGER NOT NULL,
+        original_name  TEXT    NOT NULL,            -- 올릴 때의 파일 이름
+        content_type   TEXT    NOT NULL,
+        size           INTEGER NOT NULL,
+        sha256         TEXT    NOT NULL,            -- 디스크의 파일 이름 (내용 해시)
+        created_at     TEXT    NOT NULL,
+        UNIQUE (item_id, version_no)
+    );
+    CREATE INDEX idx_vault_versions_item ON vault_versions(item_id, version_no DESC);
+    CREATE INDEX idx_vault_versions_sha ON vault_versions(sha256);
+    """,
 ]
 
 

@@ -70,3 +70,49 @@ class SaveVersionRequest(BaseModel):
 
 class RenameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
+
+
+# ---------- 파일 보관함 ----------
+
+class VaultVersion(BaseModel):
+    id: int
+    item_id: int
+    version_no: int
+    original_name: str
+    content_type: str
+    size: int
+    sha256: str
+    previewable: bool  # 브라우저에서 바로 볼 수 있는 형식인지 (PDF, 이미지, 텍스트)
+    created_at: str
+
+
+class VaultItem(BaseModel):
+    id: int
+    name: str
+    note: str
+    version_count: int
+    latest: VaultVersion | None
+    created_at: str
+    updated_at: str
+
+
+class VaultItemDetail(VaultItem):
+    versions: list[VaultVersion]
+
+
+class VaultUploadResult(BaseModel):
+    # created: 새 항목 / new_version: 같은 이름의 기존 항목에 버전 추가 / unchanged: 최신 버전과 내용이 같아 건너뜀
+    status: Literal["created", "new_version", "unchanged"]
+    item: VaultItem
+    version: VaultVersion
+
+
+class VaultItemUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class VaultStats(BaseModel):
+    item_count: int
+    version_count: int
+    disk_bytes: int

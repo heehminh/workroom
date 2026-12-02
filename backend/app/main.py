@@ -7,10 +7,14 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .db import connect, migrate
-from .routers import files, versions
+from .routers import files, vault, versions
 
 
-def create_app(db_path: Path = config.DB_PATH, frontend_dist: Path = config.FRONTEND_DIST) -> FastAPI:
+def create_app(
+    db_path: Path = config.DB_PATH,
+    frontend_dist: Path = config.FRONTEND_DIST,
+    files_dir: Path = config.FILES_DIR,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         conn = connect(db_path)
@@ -20,8 +24,10 @@ def create_app(db_path: Path = config.DB_PATH, frontend_dist: Path = config.FRON
 
     app = FastAPI(title="CSV Viewer", lifespan=lifespan)
     app.state.db_path = db_path
+    app.state.files_dir = files_dir
     app.include_router(files.router)
     app.include_router(versions.router)
+    app.include_router(vault.router)
 
     @app.get("/api/health")
     def health():

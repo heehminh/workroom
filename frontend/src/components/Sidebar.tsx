@@ -16,7 +16,6 @@ export function Sidebar({ files, currentId, uploading, onUpload, onOpen, onDelet
 
   return (
     <aside className="sidebar">
-      <div className="brand">CSV 편집기</div>
       <button className="btn primary block" disabled={uploading} onClick={() => input.current?.click()}>
         {uploading ? '업로드 중…' : 'CSV 업로드'}
       </button>

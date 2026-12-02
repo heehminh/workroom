@@ -49,3 +49,44 @@ export interface VersionSummary {
 }
 
 export interface VersionDetail extends VersionSummary, TableData {}
+
+// ---------- 파일 보관함 (backend/app/schemas.py 의 Vault* 와 맞출 것) ----------
+
+export interface VaultVersion {
+  id: number
+  item_id: number
+  version_no: number
+  original_name: string
+  content_type: string
+  size: number
+  sha256: string
+  /** 브라우저에서 바로 볼 수 있는 형식 (PDF, 이미지, 텍스트) */
+  previewable: boolean
+  created_at: string
+}
+
+export interface VaultItem {
+  id: number
+  name: string
+  note: string
+  version_count: number
+  latest: VaultVersion | null
+  created_at: string
+  updated_at: string
+}
+
+export interface VaultItemDetail extends VaultItem {
+  versions: VaultVersion[]
+}
+
+export interface VaultUploadResult {
+  status: 'created' | 'new_version' | 'unchanged'
+  item: VaultItem
+  version: VaultVersion
+}
+
+export interface VaultStats {
+  item_count: number
+  version_count: number
+  disk_bytes: number
+}

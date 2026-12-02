@@ -1,0 +1,325 @@
+import { useCallback, useEffect, useState, type DragEvent } from 'react'
+import { api } from '../api/client'
+import { DataGrid } from '../components/DataGrid'
+import { HistoryPanel } from '../components/HistoryPanel'
+import { SaveVersionDialog } from '../components/SaveVersionDialog'
+import { Sidebar } from '../components/Sidebar'
+import { Toolbar } from '../components/Toolbar'
+import { useAutosave } from '../hooks/useAutosave'
+import { useToast } from '../hooks/useToast'
+import { useTable, type TableAction } from '../hooks/useTable'
+import type { FileDetail, FileSummary, TableData, VersionDetail, VersionSummary } from '../types'
+
+const LAST_FILE_KEY = 'csv-viewer:last-file'
+
+export function CsvEditor({ active }: { active: boolean }) {
+  const [files, setFiles] = useState<FileSummary[]>([])
+  const [current, setCurrent] = useState<FileDetail | null>(null)
+  const [table, dispatch] = useTable()
+  const [versions, setVersions] = useState<VersionSummary[]>([])
+  const [latest, setLatest] = useState<TableData | null>(null) // 마지막 버전 내용 (강조 기준)
+  const [compare, setCompare] = useState<VersionDetail | null>(null) // 사용자가 고른 비교 버전
+  const [dirty, setDirty] = useState(false)
+  const [query, setQuery] = useState('')
+  const [loadSeq, setLoadSeq] = useState(0)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [showHistory, setShowHistory] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const { notify, fail, toastElement } = useToast()
+
+  const refreshFiles = useCallback(() => {
+    api.listFiles().then(setFiles).catch(fail)
+  }, [fail])
+
+  const autosave = useAutosave(current?.id ?? null, table, refreshFiles)
+  const { schedule } = autosave
+
+  /** 사용자 편집: 표를 바꾸고 자동 저장을 예약한다. */
+  const edit = useCallback(
+    (action: TableAction) => {
+      dispatch(action)
+      schedule()
+      setDirty(true)
+    },
+    [dispatch, schedule],
+  )
+
+  /** 서버에서 파일을 다시 읽어 화면에 올린다 (대기 중인 자동 저장은 버린다). */
+  const loadFile = useCallback(
+    async (id: number) => {
+      const [file, vs] = await Promise.all([api.getFile(id), api.listVersions(id)])
+      const latestVersion = vs.length ? await api.getVersion(vs[0].id) : null
+      autosave.reset()
+      setCurrent(file)
+      dispatch({ type: 'load', data: { headers: file.headers, rows: file.rows, marks: file.marks } })
+      setVersions(vs)
+      setLatest(latestVersion)
+      setCompare(null)
+      setDirty(file.dirty)
+      setQuery('')
+      setLoadSeq((n) => n + 1)
+      try {
+        localStorage.setItem(LAST_FILE_KEY, String(id))
+      } catch {
+        /* 저장소 사용 불가 */
+      }
+    },
+    [autosave, dispatch],
+  )
+
+  /** 현재 편집 내용을 먼저 저장한 뒤 다른 파일을 연다. */
+  const openFile = useCallback(
+    async (id: number) => {
+      try {
+        await autosave.flush()
+      } catch {
+        if (!confirm('현재 편집 내용을 저장하지 못했습니다. 그래도 이동할까요?')) return
+      }
+      try {
+        await loadFile(id)
+      } catch (e) {
+        fail(e)
+      }
+    },
+    [autosave, loadFile, fail],
+  )
+
+  // 첫 화면: 파일 목록을 읽고 마지막으로 보던 파일을 연다
+  useEffect(() => {
+    api
+      .listFiles()
+      .then((list) => {
+        setFiles(list)
+        let lastId: number | null = null
+        try {
+          lastId = Number(localStorage.getItem(LAST_FILE_KEY)) || null
+        } catch {
+          /* 무시 */
+        }
+        const target = list.find((f) => f.id === lastId) ?? list[0]
+        if (target) return loadFile(target.id)
+      })
+      .catch(fail)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const upload = async (file: File) => {
+    setUploading(true)
+    try {
+      await autosave.flush().catch(() => {})
+      const created = await api.uploadFile(file)
+      refreshFiles()
+      await loadFile(created.id)
+      notify(`'${created.name}' 업로드 완료 (${created.row_count.toLocaleString()}행, ${created.encoding})`)
+    } catch (e) {
+      fail(e)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const deleteFile = async (f: FileSummary) => {
+    if (!confirm(`'${f.name}' 파일과 편집 기록을 모두 삭제할까요? 되돌릴 수 없습니다.`)) return
+    try {
+      if (f.id === current?.id) autosave.reset()
+      await api.deleteFile(f.id)
+      const list = await api.listFiles()
+      setFiles(list)
+      if (f.id === current?.id) {
+        if (list[0]) await loadFile(list[0].id)
+        else {
+          setCurrent(null)
+          setVersions([])
+          dispatch({ type: 'load', data: { headers: [], rows: [], marks: [] } })
+        }
+      }
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const saveVersion = async (note: string) => {
+    if (!current) return
+    const snapshot: TableData = table
+    try {
+      await autosave.flush()
+      const v = await api.saveVersion(current.id, note)
+      setLatest(snapshot)
+      setDirty(false)
+      setSaveOpen(false)
+      setVersions(await api.listVersions(current.id))
+      refreshFiles()
+      notify(`v${v.version_no} 저장됨`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const restoreVersion = async (v: VersionSummary) => {
+    if (!current) return
+    const warn = dirty ? '\n버전으로 저장하지 않은 현재 변경사항은 사라집니다.' : ''
+    if (!confirm(`v${v.version_no} 내용으로 되돌릴까요?${warn}`)) return
+    try {
+      autosave.reset()
+      const restored = await api.restoreVersion(v.id)
+      await loadFile(current.id)
+      refreshFiles()
+      notify(`v${v.version_no}을(를) 복원해 v${restored.version_no}로 기록했습니다.`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const deleteVersion = async (v: VersionSummary) => {
+    if (!current) return
+    if (!confirm(`v${v.version_no} 기록을 삭제할까요? 되돌릴 수 없습니다.`)) return
+    try {
+      await api.deleteVersion(v.id)
+      const vs = await api.listVersions(current.id)
+      setVersions(vs)
+      if (compare?.id === v.id) setCompare(null)
+      if (versions[0]?.id === v.id) setLatest(vs.length ? await api.getVersion(vs[0].id) : null)
+      refreshFiles()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const compareWith = async (v: VersionSummary | null) => {
+    try {
+      setCompare(v ? await api.getVersion(v.id) : null)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const rename = async (name: string) => {
+    if (!current) return
+    try {
+      const updated = await api.renameFile(current.id, name)
+      setCurrent({ ...current, name: updated.name })
+      refreshFiles()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const download = async () => {
+    if (!current) return
+    try {
+      await autosave.flush()
+      const a = document.createElement('a')
+      a.href = api.fileExportUrl(current.id)
+      a.download = ''
+      a.click()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  // Ctrl+S → 버전 저장 (이 화면이 보일 때만)
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (current) setSaveOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, current])
+
+  // 창 어디든 CSV 파일을 끌어다 놓으면 업로드
+  const dragProps = {
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes('Files')) return
+      e.preventDefault()
+      setDragging(true)
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      setDragging(false)
+      const file = e.dataTransfer.files[0]
+      if (file) void upload(file)
+    },
+  }
+
+  return (
+    <div className={`app ${showHistory && current ? 'with-history' : ''}`} hidden={!active} {...dragProps}>
+      <Sidebar
+        files={files}
+        currentId={current?.id ?? null}
+        uploading={uploading}
+        onUpload={upload}
+        onOpen={openFile}
+        onDelete={deleteFile}
+      />
+
+      <main className="main">
+        {current ? (
+          <>
+            <Toolbar
+              name={current.name}
+              query={query}
+              status={autosave.status}
+              dirty={dirty}
+              showHistory={showHistory}
+              onRename={rename}
+              onQuery={setQuery}
+              onDownload={download}
+              onSaveVersion={() => setSaveOpen(true)}
+              onToggleHistory={() => setShowHistory((s) => !s)}
+            />
+            {compare && (
+              <div className="banner">
+                <span>
+                  <strong>v{compare.version_no}</strong>과(와) 비교 중 — 달라진 셀 모서리에 주황색 표시가 됩니다.
+                </span>
+                <button className="btn small" onClick={() => setCompare(null)}>
+                  비교 해제
+                </button>
+              </div>
+            )}
+            <DataGrid
+              key={`${current.id}-${loadSeq}`}
+              headers={table.headers}
+              rows={table.rows}
+              marks={table.marks}
+              baseline={compare ?? latest}
+              query={query}
+              dispatch={edit}
+            />
+          </>
+        ) : (
+          <div className="empty">
+            <div className="empty-box">
+              <h1>CSV 파일을 올려 주세요</h1>
+              <p className="muted">
+                파일을 이 창에 끌어다 놓거나 왼쪽의 <strong>CSV 업로드</strong> 버튼을 누르세요.
+                <br />
+                UTF-8 / EUC-KR(엑셀) 인코딩과 쉼표·세미콜론·탭 구분자를 자동으로 인식합니다.
+              </p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {current && showHistory && (
+        <HistoryPanel
+          versions={versions}
+          compareId={compare?.id ?? null}
+          onCompare={compareWith}
+          onRestore={restoreVersion}
+          onDelete={deleteVersion}
+        />
+      )}
+
+      <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
+
+      {dragging && <div className="drop-overlay" onDragLeave={() => setDragging(false)}>여기에 놓으면 업로드합니다</div>}
+      {toastElement}
+    </div>
+  )
+}

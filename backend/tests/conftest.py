@@ -6,7 +6,7 @@ from app.main import create_app
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(db_path=tmp_path / "test.db", frontend_dist=tmp_path / "no-dist")
+    app = create_app(db_path=tmp_path / "test.db", frontend_dist=tmp_path / "no-dist", files_dir=tmp_path / "files")
     with TestClient(app) as c:
         yield c
 
