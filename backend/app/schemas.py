@@ -138,3 +138,22 @@ class TrashEntry(BaseModel):
 
 class TrashRestoreResult(BaseModel):
     name: str  # 복원된 이름 (같은 이름이 있으면 바뀔 수 있음)
+
+
+# ---------- 백업 ----------
+
+class BackupSnapshot(BaseModel):
+    name: str
+    size: int
+    created_at: str
+
+
+class BackupStatus(BaseModel):
+    enabled: bool
+    dir: str | None
+    keep: int
+    interval_hours: float
+    count: int  # 남아 있는 DB 스냅샷 수
+    last: BackupSnapshot | None
+    running: bool
+    last_error: str | None

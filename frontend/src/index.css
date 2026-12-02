@@ -105,7 +105,7 @@ textarea {
 /* 테마 전환 (자동 / 라이트 / 다크) */
 .theme-switch {
   display: flex;
-  margin-left: auto;
+  margin-left: 10px;
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1362,4 +1362,63 @@ button.tag-chip:hover {
 .tag-remove:hover {
   background: var(--accent);
   color: var(--accent-text);
+}
+
+/* ---------- 자동 백업 표시 ---------- */
+.backup-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.backup-indicator:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+.backup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.backup-indicator.ok .backup-dot {
+  background: var(--new-row);
+}
+.backup-indicator.warn .backup-dot {
+  background: var(--changed-mark);
+}
+.backup-indicator.error {
+  color: var(--danger);
+}
+.backup-indicator.error .backup-dot {
+  background: var(--danger);
+}
+.backup-info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 14px 0;
+  font-size: 13px;
+}
+.backup-info dt {
+  color: var(--text-muted);
+}
+.backup-info dd {
+  margin: 0;
+  min-width: 0;
+}
+.backup-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+.backup-error {
+  color: var(--danger);
 }

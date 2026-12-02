@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BackupIndicator } from './components/BackupIndicator'
 import { useTheme, type Theme } from './hooks/useTheme'
 import { CsvEditor } from './pages/CsvEditor'
 import { TrashPage } from './pages/TrashPage'
@@ -46,6 +47,7 @@ export default function App() {
             휴지통
           </a>
         </div>
+        <BackupIndicator />
         <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
           {THEMES.map((t) => (
             <button

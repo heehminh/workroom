@@ -55,7 +55,7 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
 
 - 표 편집의 CSV 파일이나 보관함 항목을 지우면 바로 사라지지 않고 **휴지통**(상단 탭)으로 간다
 - 휴지통에서 **복원**하면 편집 기록·버전까지 그대로 돌아온다. 보관함 항목은 그사이 같은 이름이 생겼으면 `이름 (복원).pdf` 로 복원
-- **30일**이 지나면 자동으로 완전히 삭제 (서버가 시작할 때와 휴지통을 열 때 정리, `CSV_VIEWER_TRASH_DAYS` 로 변경)
+- **30일**이 지나면 자동으로 완전히 삭제 (서버가 켜져 있는 동안 1시간마다와 휴지통을 열 때 정리, `CSV_VIEWER_TRASH_DAYS` 로 변경)
 - `완전 삭제` / `휴지통 비우기` 는 되돌릴 수 없다. 보관함 파일 내용은 이때 디스크에서도 지워진다
 - 버전 하나 삭제(편집 기록·보관함 버전)는 휴지통을 거치지 않는다
 
@@ -119,6 +119,24 @@ npm test                                 :: 단위 테스트 (Vitest, src/**/*.t
 
 ## 데이터와 백업
 
+### 자동 백업
+
+서버가 켜져 있으면 **24시간마다** (시작할 때도 확인) 데이터를 다른 폴더로 백업한다.
+화면 오른쪽 위 `● 백업 3시간 전` 을 누르면 상태 확인과 **지금 백업**이 가능하다.
+
+- 기본 위치: OneDrive 가 있으면 `OneDrive\CSV Viewer Backup` (PC 가 고장 나도 클라우드에 남음), 없으면 `문서\CSV Viewer Backup`
+- `csv_viewer-YYYYMMDD-HHMMSS.zip`: 그 시점의 DB(표·편집 기록·보관함 목록·태그·휴지통). **최근 14개**만 남김
+- `files/`: 보관함 파일 내용. 바뀌지 않는 파일이라 **새 파일만 복사**하고, 원본에서 지운 파일도 지우지 않는다
+  (예전 스냅샷이 쓸 수 있으므로. 공간이 아까우면 직접 지워도 되지만 그러면 예전 스냅샷의 그 파일은 복원 불가)
+- 표시등: 초록 = 정상, 주황 = 48시간 넘게 백업 없음(서버가 꺼져 있었음), 빨강 = 마지막 백업 실패
+- **복원**: 백업 폴더의 `복원 방법.txt` 참고
+  1. 서버 끄기 (`stop.cmd` 또는 `start.cmd` 창 닫기)
+  2. 원하는 zip 안의 `csv_viewer.db` 를 `backend\data\csv_viewer.db` 에 덮어쓰고, `csv_viewer.db-wal`, `-shm` 이 있으면 지우기
+  3. 백업 폴더의 `files` 를 `backend\data\files` 에 복사
+  4. 서버 켜기
+
+### 직접 백업
+
 모든 데이터는 `backend/data/` 폴더 안에 있다. **이 폴더를 통째로 복사하면 백업**이 된다.
 
 - `csv_viewer.db`: CSV 표·편집 기록, 보관함 목록·메모·버전 정보
@@ -137,6 +155,9 @@ npm test                                 :: 단위 테스트 (Vitest, src/**/*.t
 | `CSV_VIEWER_FILES` | `backend/data/files` | 보관함 파일 저장 폴더 |
 | `CSV_VIEWER_MAX_FILE` | `524288000` (500MB) | 보관함 업로드 최대 바이트 |
 | `CSV_VIEWER_TRASH_DAYS` | `30` | 휴지통 보관 기간 (일) |
+| `CSV_VIEWER_BACKUP_DIR` | `OneDrive\CSV Viewer Backup` | 자동 백업 폴더. `off` 면 백업 안 함 |
+| `CSV_VIEWER_BACKUP_KEEP` | `14` | 남길 DB 스냅샷 개수 |
+| `CSV_VIEWER_BACKUP_HOURS` | `24` | 백업 간격 (시간) |
 
 ## 구조
 
@@ -154,6 +175,7 @@ backend/
     vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
+    backup.py        자동 백업 (DB 스냅샷 zip, 보관함 파일 복사, 오래된 것 정리, 1시간마다 확인)
     routers/         /api/files, /api/versions, /api/vault, /api/trash 엔드포인트
   run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
@@ -221,12 +243,17 @@ frontend/
 | DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |
 | DELETE | `/api/trash` | 휴지통 비우기 |
 
+| GET | `/api/backup` | 백업 상태 (폴더, 마지막 백업, 스냅샷 수, 마지막 오류) |
+| POST | `/api/backup` | 지금 백업 |
+
 서버 실행 중에는 http://127.0.0.1:8765/docs 에서 API를 직접 호출해 볼 수 있다.
 
 ## 유지보수 메모
 
 - **휴지통**: 지우면 `files.deleted_at` / `vault_items.deleted_at` 에 시각만 적는다. 새 SQL 을 짤 때
   목록·조회에는 `deleted_at IS NULL` 조건을 꼭 넣을 것 (안 넣으면 지운 항목이 보인다).
+- **테스트와 백업**: 테스트는 `create_app(backup_dir=None)` 으로 만들어서 실제 백업 폴더(OneDrive)에 쓰지 않는다.
+  새 테스트 픽스처를 만들 때도 꼭 `backup_dir` 를 None 이나 tmp 폴더로 줄 것.
 - **DB 스키마 변경**: `backend/app/db.py` 의 `MIGRATIONS` 리스트 **끝에 새 SQL을 추가**한다. 기존 항목은 고치지 않는다.
   앱이 시작될 때 아직 적용되지 않은 것만 실행된다 (`PRAGMA user_version` 으로 추적).
 - **보관함 미리보기 형식 추가**: `backend/app/vault_repo.py` 의 `PREVIEWABLE_TYPES`. 스크립트를 실행할 수 있는 형식

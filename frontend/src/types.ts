@@ -109,3 +109,18 @@ export interface TrashEntry {
   /** 이 시각이 지나면 자동으로 완전히 삭제 */
   purge_at: string
 }
+
+// ---------- 백업 ----------
+
+export interface BackupStatus {
+  enabled: boolean
+  /** 백업 폴더 (꺼져 있으면 null) */
+  dir: string | null
+  keep: number
+  interval_hours: number
+  /** 남아 있는 DB 스냅샷 수 */
+  count: number
+  last: { name: string; size: number; created_at: string } | null
+  running: boolean
+  last_error: string | null
+}
