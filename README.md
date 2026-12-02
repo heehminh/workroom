@@ -59,8 +59,24 @@ PDF 등 아무 파일이나 보관했다가 원본 그대로 다시 받는 **파
 
 ```bat
 setup.cmd   :: 처음 한 번 (가상환경, npm 패키지 설치, 화면 빌드)
-start.cmd   :: 실행 → http://127.0.0.1:8765 이 열림
+start.cmd   :: 실행 → http://127.0.0.1:8765 이 열림 (서버가 이미 떠 있으면 브라우저만 엶)
 ```
+
+### PC 켤 때 자동 실행
+
+```bat
+autostart-install.cmd    :: 켜기 — Windows 로그인 시 서버가 창 없이 백그라운드로 뜸 (지금도 바로 시작)
+autostart-uninstall.cmd  :: 끄기 — 시작프로그램에서 제거 (지금 떠 있는 서버는 그대로)
+stop.cmd                 :: 백그라운드 서버 끄기
+```
+
+- 켜 두면 브라우저에서 http://127.0.0.1:8765 (즐겨찾기 추천) 만 열면 된다. `start.cmd` 를 눌러도 브라우저만 열린다.
+- 시작프로그램 폴더(`shell:startup`)에 `CSV Viewer.lnk` 바로가기를 만든다. 작업 관리자 → 시작프로그램 탭에서도 끄고 켤 수 있다.
+- 실제로 실행되는 것은 `backend\.venv\Scripts\pythonw.exe backend\run_server.py --port 8765` 이다.
+  콘솔이 없으므로 로그는 `backend/data/server.log` 에 쌓이고 (5MB 넘으면 `server.log.1` 로 넘김), 실행 중에는 `backend/data/server.pid` 가 생긴다.
+- 포트를 바꾸려면 `set CSV_VIEWER_PORT=9000` 후 `autostart-install.cmd` 를 다시 실행한다.
+- 프로젝트 폴더를 옮기면 바로가기 경로가 틀어지므로 `autostart-install.cmd` 를 다시 실행할 것.
+- 프론트엔드를 고쳐 다시 빌드한 뒤에는 새로고침만 하면 되고, 백엔드를 고쳤다면 `stop.cmd` → `autostart-install.cmd` 로 재시작한다.
 
 ### 개발 모드
 
@@ -94,13 +110,13 @@ npm test                                 :: 단위 테스트 (Vitest, src/**/*.t
 - `csv_viewer.db`: CSV 표·편집 기록, 보관함 목록·메모·버전 정보
 - `files/`: 보관함 파일 내용. 파일 이름이 내용의 SHA-256 해시라서 같은 파일은 한 번만 저장된다.
   DB 와 짝이 맞아야 하므로 둘을 **같이** 복사·복원할 것
-(서버를 끈 상태에서 복사하는 것이 안전하다. `-wal`, `-shm` 파일이 있으면 같이 복사.)
+(서버를 끈 상태에서 복사하는 것이 안전하다 — 자동 실행 중이면 `stop.cmd` 먼저. `-wal`, `-shm` 파일이 있으면 같이 복사.)
 
 환경변수로 위치를 바꿀 수 있다:
 
 | 변수 | 기본값 | 설명 |
 |---|---|---|
-| `CSV_VIEWER_PORT` | `8765` | 서버 포트 (`start.cmd`, `dev.cmd`, Vite 프록시가 함께 사용) |
+| `CSV_VIEWER_PORT` | `8765` | 서버 포트 (`start.cmd`, `dev.cmd`, `autostart-install.cmd`, Vite 프록시가 함께 사용) |
 | `CSV_VIEWER_DB` | `backend/data/csv_viewer.db` | DB 파일 경로 |
 | `CSV_VIEWER_FRONTEND` | `frontend/dist` | 서빙할 빌드 폴더 |
 | `CSV_VIEWER_MAX_UPLOAD` | `52428800` (50MB) | CSV 업로드 최대 바이트 |
@@ -123,6 +139,7 @@ backend/
     vault_repo.py    보관함 SQL (항목/버전, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     routers/         /api/files, /api/versions, /api/vault 엔드포인트
+  run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
 frontend/
   src/
