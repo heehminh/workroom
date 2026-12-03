@@ -38,7 +38,10 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="topnav">
-        <span className="brand">내 작업실</span>
+        {/* 누르면 지금 화면을 새로 고침 (저장 안 된 편집이 있으면 브라우저가 먼저 물어본다) */}
+        <button type="button" className="brand" title="새로 고침" onClick={() => window.location.reload()}>
+          내 작업실
+        </button>
         <div className="tabs" role="tablist">
           <a className="tab" role="tab" aria-selected={tab === 'csv'} href="#/">
             표 편집
