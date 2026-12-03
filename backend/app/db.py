@@ -142,6 +142,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE docs ADD COLUMN folder_id INTEGER REFERENCES doc_folders(id) ON DELETE SET NULL;
     CREATE INDEX idx_docs_folder ON docs(folder_id);
     """,
+    # 9: 문서 순서 (목록에서 끌어서 바꾼다). 처음엔 지금 보이던 순서(최근 수정순)로 채운다.
+    """
+    ALTER TABLE docs ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+    UPDATE docs SET position = (
+        SELECT COUNT(*) FROM docs d2
+        WHERE d2.updated_at > docs.updated_at OR (d2.updated_at = docs.updated_at AND d2.id > docs.id)
+    );
+    """,
 ]
 
 

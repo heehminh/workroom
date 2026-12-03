@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
-import { DocTree } from '../components/DocTree'
+import { DocTree, type DocPlace } from '../components/DocTree'
 import { DownloadMenu } from '../components/DownloadMenu'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
@@ -284,6 +284,23 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
     }
   }
 
+  // 순서 바꾸기: 화면을 먼저 바꾸고 저장한다. 실패하면 서버 순서로 되돌린다.
+  const saveLayout = async (folderIds: number[], places: DocPlace[]) => {
+    const byId = new Map(docs.map((d) => [d.id, d]))
+    setDocs(places.flatMap((x, i) => {
+      const d = byId.get(x.id)
+      return d ? [{ ...d, folder_id: x.folder_id, position: i }] : []
+    }))
+    setFolders((fs) => folderIds.flatMap((id, i) => fs.filter((f) => f.id === id).map((f) => ({ ...f, position: i }))))
+    try {
+      await docsApi.saveLayout(folderIds, places)
+    } catch (e) {
+      fail(e)
+      refreshDocs()
+      refreshFolders()
+    }
+  }
+
   const createFolder = async (name: string) => {
     try {
       await docsApi.createFolder(name)
@@ -459,6 +476,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
           onRenameFolder={(f, name) => void renameFolder(f, name)}
           onDeleteFolder={(f) => void deleteFolder(f)}
           onNewDocIn={(folderId) => void createDoc(folderId)}
+          onLayout={(folderIds, places) => void saveLayout(folderIds, places)}
         />
       </aside>
 

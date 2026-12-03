@@ -33,6 +33,9 @@ export const docsApi = {
   move: (id: number, folderId: number | null) =>
     request<DocSummary>(`/api/docs/${id}/folder`, json('PUT', { folder_id: folderId })),
 
+  /** 목록 순서 전체 저장: 폴더 순서, (문서, 폴더) 순서 */
+  saveLayout: (folders: number[], docs: { id: number; folder_id: number | null }[]) =>
+    request<void>('/api/doc-layout', json('PUT', { folders, docs })),
   listFolders: () => request<DocFolder[]>('/api/doc-folders'),
   createFolder: (name: string) => request<DocFolder>('/api/doc-folders', json('POST', { name })),
   renameFolder: (id: number, name: string) => request<DocFolder>(`/api/doc-folders/${id}`, json('PATCH', { name })),

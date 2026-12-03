@@ -134,6 +134,8 @@ export interface DocSummary {
   name: string
   /** 들어 있는 폴더 (null = 폴더 없음) */
   folder_id: number | null
+  /** 목록 순서 (작을수록 위) */
+  position: number
   /** 공백 제외 글자 수 */
   chars: number
   dirty: boolean

@@ -6,6 +6,12 @@ import { DownloadMenu, type MenuItem } from './DownloadMenu'
 const COLLAPSED_KEY = 'workroom:doc-folders-collapsed'
 /** 문서를 끌 때 dataTransfer 에 싣는 형식 (파일 끌어다 놓기와 구별) */
 export const DOC_DRAG_TYPE = 'application/x-workroom-doc'
+const FOLDER_DRAG_TYPE = 'application/x-workroom-folder'
+
+export interface DocPlace {
+  id: number
+  folder_id: number | null
+}
 
 function readCollapsed(): number[] {
   try {
@@ -61,6 +67,8 @@ interface Props {
   onRenameFolder: (folder: DocFolder, name: string) => void
   onDeleteFolder: (folder: DocFolder) => void
   onNewDocIn: (folderId: number | null) => void
+  /** 순서 바꾸기: 폴더 순서와 (문서, 폴더) 순서 전체 */
+  onLayout: (folderIds: number[], docs: DocPlace[]) => void
   /** 문서 줄의 ⋯ 메뉴에 덧붙일 항목 */
   extraDocItems?: (doc: DocSummary) => MenuItem[]
 }
@@ -72,6 +80,48 @@ export function DocTree(p: Props) {
   const [renaming, setRenaming] = useState<number | null>(null)
   /** 끌고 있는 문서가 올라가 있는 폴더 ('none' = 폴더 없음) */
   const [dropTarget, setDropTarget] = useState<number | 'none' | null>(null)
+  /** 끌고 있는 것 */
+  const [dragging, setDragging] = useState<{ kind: 'doc' | 'folder'; id: number } | null>(null)
+  /** 놓을 자리 표시: 이 문서/폴더의 위(after=false) 또는 아래(after=true) */
+  const [mark, setMark] = useState<{ kind: 'doc' | 'folder'; id: number; after: boolean } | null>(null)
+
+  const folderIds = p.folders.map((f) => f.id)
+  const groupOf = (d: DocSummary) => (d.folder_id !== null && folderIds.includes(d.folder_id) ? d.folder_id : null)
+  const places = (): DocPlace[] => p.docs.map((d) => ({ id: d.id, folder_id: groupOf(d) }))
+
+  /** 문서를 옮긴다: target 문서의 위/아래, target 이 없으면 그 폴더의 맨 끝 */
+  const placeDoc = (id: number, folderId: number | null, target?: { id: number; after: boolean }) => {
+    const list = places().filter((x) => x.id !== id)
+    let at: number
+    if (target) {
+      at = list.findIndex((x) => x.id === target.id) + (target.after ? 1 : 0)
+    } else {
+      const last = list.map((x) => x.folder_id).lastIndexOf(folderId)
+      at = last < 0 ? list.length : last + 1
+    }
+    list.splice(at, 0, { id, folder_id: folderId })
+    p.onLayout(folderIds, list)
+  }
+
+  /** 같은 폴더 안에서 한 칸 위/아래로 */
+  const stepDoc = (d: DocSummary, dir: -1 | 1) => {
+    const group = places().filter((x) => x.folder_id === groupOf(d))
+    const i = group.findIndex((x) => x.id === d.id)
+    const other = group[i + dir]
+    if (other) placeDoc(d.id, groupOf(d), { id: other.id, after: dir === 1 })
+  }
+
+  const placeFolder = (id: number, target: { id: number; after: boolean }) => {
+    const list = folderIds.filter((x) => x !== id)
+    list.splice(list.indexOf(target.id) + (target.after ? 1 : 0), 0, id)
+    p.onLayout(list, places())
+  }
+
+  const endDrag = () => {
+    setDragging(null)
+    setMark(null)
+    setDropTarget(null)
+  }
 
   const toggle = (id: number) => {
     const next = collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]
@@ -83,22 +133,37 @@ export function DocTree(p: Props) {
     const key = folderId ?? 'none'
     return {
       onDragOver: (e: DragEvent) => {
+        if (e.dataTransfer.types.includes(FOLDER_DRAG_TYPE)) {
+          if (folderId === null || dragging?.id === folderId) return
+          e.preventDefault()
+          const r = e.currentTarget.getBoundingClientRect()
+          setMark({ kind: 'folder', id: folderId, after: e.clientY > r.top + Math.min(r.height / 2, 18) })
+          return
+        }
         if (!e.dataTransfer.types.includes(DOC_DRAG_TYPE)) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
         setDropTarget(key)
+        setMark(null)
       },
       onDragLeave: (e: DragEvent) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget((t) => (t === key ? null : t))
       },
       onDrop: (e: DragEvent) => {
+        const fid = Number(e.dataTransfer.getData(FOLDER_DRAG_TYPE))
+        if (fid) {
+          const m = mark
+          endDrag()
+          e.preventDefault()
+          if (folderId !== null && fid !== folderId && m?.kind === 'folder') placeFolder(fid, { id: folderId, after: m.after })
+          return
+        }
         const id = Number(e.dataTransfer.getData(DOC_DRAG_TYPE))
-        setDropTarget(null)
+        endDrag()
         if (!id) return
         e.preventDefault()
         e.stopPropagation()
-        const doc = p.docs.find((d) => d.id === id)
-        if (doc && doc.folder_id !== folderId) p.onMove(id, folderId)
+        placeDoc(id, folderId) // 폴더 머리(또는 빈 곳)에 놓으면 그 폴더 맨 끝으로
       },
     }
   }
@@ -111,21 +176,48 @@ export function DocTree(p: Props) {
       ...(d.folder_id !== null ? [{ label: '폴더 밖으로 꺼내기', onClick: () => p.onMove(d.id, null) }] : []),
     ]
     const extra = p.extraDocItems?.(d) ?? []
-    const items: MenuItem[] = [
-      ...extra,
-      ...moveItems.map((it, i) => (i === 0 && extra.length ? { ...it, divider: true } : it)),
-      { label: '휴지통으로', onClick: () => p.onDelete(d), divider: extra.length + moveItems.length > 0 },
+    const group = p.docs.filter((x) => groupOf(x) === groupOf(d))
+    const idx = group.findIndex((x) => x.id === d.id)
+    const orderItems: MenuItem[] = [
+      ...(idx > 0 ? [{ label: '위로', onClick: () => stepDoc(d, -1) }] : []),
+      ...(idx < group.length - 1 ? [{ label: '아래로', onClick: () => stepDoc(d, 1) }] : []),
     ]
+    const sections = [extra, orderItems, moveItems].filter((sec) => sec.length)
+    const items: MenuItem[] = [
+      ...sections.flatMap((sec, si) => sec.map((it, i) => (si > 0 && i === 0 ? { ...it, divider: true } : it))),
+      { label: '휴지통으로', onClick: () => p.onDelete(d), divider: sections.length > 0 },
+    ]
+    const marked = mark?.kind === 'doc' && mark.id === d.id ? (mark.after ? 'drop-after' : 'drop-before') : ''
+    const classes = [d.id === p.currentId && 'active', marked, dragging?.kind === 'doc' && dragging.id === d.id && 'dragging']
     return (
       <li
         key={d.id}
-        className={d.id === p.currentId ? 'active' : undefined}
+        className={classes.filter(Boolean).join(' ') || undefined}
         draggable
         onDragStart={(e) => {
+          e.stopPropagation()
           e.dataTransfer.setData(DOC_DRAG_TYPE, String(d.id))
           e.dataTransfer.effectAllowed = 'move'
+          setDragging({ kind: 'doc', id: d.id })
         }}
-        onDragEnd={() => setDropTarget(null)}
+        onDragEnd={endDrag}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DOC_DRAG_TYPE) || dragging?.id === d.id) return
+          e.preventDefault()
+          e.stopPropagation()
+          const r = e.currentTarget.getBoundingClientRect()
+          setMark({ kind: 'doc', id: d.id, after: e.clientY > r.top + r.height / 2 })
+          setDropTarget(null)
+        }}
+        onDrop={(e) => {
+          const id = Number(e.dataTransfer.getData(DOC_DRAG_TYPE))
+          const m = mark
+          endDrag()
+          if (!id || !m || m.kind !== 'doc') return
+          e.preventDefault()
+          e.stopPropagation()
+          if (id !== d.id) placeDoc(id, groupOf(d), { id: d.id, after: m.after })
+        }}
       >
         <button className="file-item" onClick={() => p.onOpen(d.id)}>
           <span className="file-name">
@@ -165,9 +257,20 @@ export function DocTree(p: Props) {
       {p.folders.map((f) => {
         const open = !collapsed.includes(f.id)
         const inside = p.docs.filter((d) => d.folder_id === f.id)
+        const fi = folderIds.indexOf(f.id)
+        const fmark = mark?.kind === 'folder' && mark.id === f.id ? (mark.after ? 'drop-after' : 'drop-before') : ''
         return (
-          <section key={f.id} className={`doc-folder ${dropTarget === f.id ? 'drop' : ''}`} {...dropProps(f.id)}>
-            <div className="doc-folder-head">
+          <section key={f.id} className={`doc-folder ${dropTarget === f.id ? 'drop' : ''} ${fmark}`} {...dropProps(f.id)}>
+            <div
+              className="doc-folder-head"
+              draggable={renaming !== f.id}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(FOLDER_DRAG_TYPE, String(f.id))
+                e.dataTransfer.effectAllowed = 'move'
+                setDragging({ kind: 'folder', id: f.id })
+              }}
+              onDragEnd={endDrag}
+            >
               <button
                 type="button"
                 className="folder-toggle"
@@ -200,6 +303,12 @@ export function DocTree(p: Props) {
                 items={[
                   { label: '이 폴더에 새 문서', onClick: () => p.onNewDocIn(f.id) },
                   { label: '이름 바꾸기', onClick: () => setRenaming(f.id) },
+                  ...(fi > 0
+                    ? [{ label: '폴더를 위로', onClick: () => placeFolder(f.id, { id: folderIds[fi - 1], after: false }), divider: true }]
+                    : []),
+                  ...(fi < folderIds.length - 1
+                    ? [{ label: '폴더를 아래로', onClick: () => placeFolder(f.id, { id: folderIds[fi + 1], after: true }), divider: fi === 0 }]
+                    : []),
                   { label: '폴더 삭제', onClick: () => p.onDeleteFolder(f), divider: true },
                 ]}
               />

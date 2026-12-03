@@ -189,6 +189,7 @@ class DocSummary(BaseModel):
     id: int
     name: str
     folder_id: int | None = None
+    position: int = 0  # 목록 순서 (작을수록 위)
     chars: int  # 공백 제외 글자 수
     dirty: bool
     version_count: int
@@ -218,6 +219,17 @@ class DocFolder(BaseModel):
     doc_count: int
     created_at: str
     updated_at: str
+
+
+class DocLayoutItem(BaseModel):
+    id: int
+    folder_id: int | None
+
+
+class DocLayout(BaseModel):
+    """문서 목록 순서 전체: 폴더 순서와 (문서, 폴더) 순서"""
+    folders: list[int] = Field(max_length=1000)
+    docs: list[DocLayoutItem] = Field(max_length=100_000)
 
 
 class DocFolderCreate(BaseModel):

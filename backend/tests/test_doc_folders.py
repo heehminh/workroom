@@ -55,3 +55,48 @@ def test_import_into_folder(client):
     doc.save(buf)
     res = client.post("/api/docs/import", files={"file": ("a.docx", buf.getvalue())}, data={"folder_id": str(f["id"])})
     assert res.status_code == 201 and res.json()["folder_id"] == f["id"]
+
+
+def test_layout_order(client):
+    a, b, c = (_doc(client, n) for n in ("가", "나", "다"))
+    assert [d["name"] for d in client.get("/api/docs").json()] == ["다", "나", "가"]  # 새 문서는 맨 위
+    f1 = client.post("/api/doc-folders", json={"name": "F1"}).json()
+    f2 = client.post("/api/doc-folders", json={"name": "F2"}).json()
+
+    # 내용을 고쳐도 순서는 그대로 (예전처럼 맨 위로 올라가지 않는다)
+    client.put(f"/api/docs/{a['id']}/draft", json={"content": "<p>x</p>"})
+    assert [d["name"] for d in client.get("/api/docs").json()] == ["다", "나", "가"]
+
+    res = client.put("/api/doc-layout", json={
+        "folders": [f2["id"], f1["id"]],
+        "docs": [{"id": a["id"], "folder_id": f1["id"]}, {"id": c["id"], "folder_id": None}, {"id": b["id"], "folder_id": f1["id"]}],
+    })
+    assert res.status_code == 204
+    docs = client.get("/api/docs").json()
+    assert [(d["name"], d["folder_id"]) for d in docs] == [("가", f1["id"]), ("다", None), ("나", f1["id"])]
+    assert [f["name"] for f in client.get("/api/doc-folders").json()] == ["F2", "F1"]
+
+    bad = {"folders": [], "docs": [{"id": a["id"], "folder_id": None}, {"id": a["id"], "folder_id": None}]}
+    assert client.put("/api/doc-layout", json=bad).status_code == 400
+    assert client.put("/api/doc-layout", json={"folders": [999], "docs": []}).status_code == 404
+    assert client.put("/api/doc-layout", json={"folders": [], "docs": [{"id": 999, "folder_id": None}]}).status_code == 404
+    assert client.put("/api/doc-layout", json={"folders": [], "docs": [{"id": a["id"], "folder_id": 999}]}).status_code == 404
+
+
+def test_migration_keeps_recent_order(tmp_path):
+    """position 이 생기기 전 DB: 최근 수정순 그대로 순서가 매겨진다"""
+    import sqlite3
+
+    from app import db
+
+    conn = sqlite3.connect(tmp_path / "old.db")
+    conn.row_factory = sqlite3.Row
+    for i, sql in enumerate(db.MIGRATIONS[:8], start=1):
+        conn.executescript(sql)
+        conn.execute(f"PRAGMA user_version = {i}")
+    for name, ts in (("오래됨", "2026-01-01T00:00:00Z"), ("최근", "2026-03-01T00:00:00Z"), ("중간", "2026-02-01T00:00:00Z")):
+        conn.execute("INSERT INTO docs (name, content, created_at, updated_at) VALUES (?, '', ?, ?)", (name, ts, ts))
+    conn.commit()
+    db.migrate(conn)
+    names = [r[0] for r in conn.execute("SELECT name FROM docs ORDER BY position")]
+    assert names == ["최근", "중간", "오래됨"]

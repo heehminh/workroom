@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from .. import docs_repo
 from ..deps import get_db
-from ..schemas import DocFolder, DocFolderCreate
+from ..schemas import DocFolder, DocFolderCreate, DocLayout
 
 router = APIRouter(prefix="/api/doc-folders", tags=["docs"])
+layout_router = APIRouter(prefix="/api/doc-layout", tags=["docs"])
 NOT_FOUND = "폴더를 찾을 수 없습니다."
 
 
@@ -38,3 +39,17 @@ def rename_folder(folder_id: int, body: DocFolderCreate, conn: sqlite3.Connectio
 def delete_folder(folder_id: int, conn: sqlite3.Connection = Depends(get_db)):
     if not docs_repo.delete_folder(conn, folder_id):
         raise HTTPException(404, NOT_FOUND)
+
+
+@layout_router.put("", status_code=204)
+def set_layout(body: DocLayout, conn: sqlite3.Connection = Depends(get_db)):
+    """문서 목록의 순서(폴더 순서, 문서 순서와 들어 있는 폴더)를 한 번에 저장한다."""
+    doc_ids = [d.id for d in body.docs]
+    if len(set(doc_ids)) != len(doc_ids) or len(set(body.folders)) != len(body.folders):
+        raise HTTPException(400, "같은 항목이 두 번 들어 있습니다.")
+    folders = docs_repo.folder_ids(conn)
+    if not set(body.folders) <= folders or any(d.folder_id is not None and d.folder_id not in folders for d in body.docs):
+        raise HTTPException(404, NOT_FOUND)
+    if not set(doc_ids) <= docs_repo.live_doc_ids(conn):
+        raise HTTPException(404, "문서를 찾을 수 없습니다.")
+    docs_repo.set_layout(conn, body.folders, [(d.id, d.folder_id) for d in body.docs])

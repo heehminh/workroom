@@ -8,7 +8,7 @@ from .repo import now
 DocVersionKind = Literal["create", "import", "save", "restore"]
 
 _SUMMARY_COLUMNS = """
-    d.id, d.name, d.folder_id, d.chars, d.dirty, d.created_at, d.updated_at,
+    d.id, d.name, d.folder_id, d.position, d.chars, d.dirty, d.created_at, d.updated_at,
     (SELECT COUNT(*) FROM doc_versions v WHERE v.doc_id = d.id) AS version_count
 """
 _VERSION_COLUMNS = "id, doc_id, version_no, kind, note, chars, created_at"
@@ -46,7 +46,7 @@ def _summary(row: sqlite3.Row) -> dict:
 
 def list_docs(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
-        f"SELECT {_SUMMARY_COLUMNS} FROM docs d WHERE d.deleted_at IS NULL ORDER BY d.updated_at DESC, d.id DESC"
+        f"SELECT {_SUMMARY_COLUMNS} FROM docs d WHERE d.deleted_at IS NULL ORDER BY d.position, d.id DESC"
     ).fetchall()
     return [_summary(r) for r in rows]
 
@@ -71,9 +71,12 @@ def create_doc(
         folder_id = None
     ts = now()
     with conn:
+        # 새 문서는 맨 위에
+        (first,) = conn.execute("SELECT COALESCE(MIN(position), 1) FROM docs").fetchone()
         cur = conn.execute(
-            "INSERT INTO docs (name, content, chars, folder_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (name, content, count_chars(content), folder_id, ts, ts),
+            """INSERT INTO docs (name, content, chars, folder_id, position, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (name, content, count_chars(content), folder_id, first - 1, ts, ts),
         )
         doc_id = cur.lastrowid
         _insert_version(conn, doc_id, kind, note, content)
@@ -248,3 +251,24 @@ def move_doc(conn: sqlite3.Connection, doc_id: int, folder_id: int | None) -> bo
             "UPDATE docs SET folder_id = ? WHERE id = ? AND deleted_at IS NULL", (folder_id, doc_id)
         )
     return cur.rowcount > 0
+
+
+def set_layout(conn: sqlite3.Connection, folder_ids: list[int], docs: list[tuple[int, int | None]]) -> None:
+    """목록 순서를 통째로 정한다. folder_ids: 폴더 순서, docs: (문서 id, 폴더 id) 순서.
+    호출하는 쪽에서 id 가 모두 있는지 확인한다."""
+    ts = now()
+    with conn:
+        for pos, fid in enumerate(folder_ids):
+            conn.execute("UPDATE doc_folders SET position = ? WHERE id = ?", (pos, fid))
+        for pos, (did, fid) in enumerate(docs):
+            conn.execute("UPDATE docs SET position = ?, folder_id = ? WHERE id = ?", (pos, fid, did))
+        if folder_ids:
+            conn.execute("UPDATE doc_folders SET updated_at = ? WHERE id = ?", (ts, folder_ids[0]))
+
+
+def live_doc_ids(conn: sqlite3.Connection) -> set[int]:
+    return {r[0] for r in conn.execute("SELECT id FROM docs WHERE deleted_at IS NULL")}
+
+
+def folder_ids(conn: sqlite3.Connection) -> set[int]:
+    return {r[0] for r in conn.execute("SELECT id FROM doc_folders")}

@@ -53,6 +53,7 @@ def create_app(
     app.include_router(search_router.router)
     app.include_router(pdf_notes_router.router)
     app.include_router(doc_folders.router)
+    app.include_router(doc_folders.layout_router)
     app.include_router(docs.router)
     app.include_router(docs.versions_router)
 
