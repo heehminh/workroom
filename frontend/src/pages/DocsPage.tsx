@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { docsApi } from '../api/docs'
+import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
@@ -9,6 +9,12 @@ import type { DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersio
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
 const LAST_DOC_KEY = 'workroom:last-doc'
+const FORMATS: { id: ExportFormat; label: string }[] = [
+  { id: 'docx', label: 'Word (.docx)' },
+  { id: 'hwpx', label: '한글 (.hwpx)' },
+]
+const IMPORT_ACCEPT = IMPORT_EXTENSIONS.join(',')
+
 
 function readLastDoc(): number | null {
   try {
@@ -44,6 +50,48 @@ function TitleInput({ name, onRename }: { name: string; onRename: (name: string)
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
+  )
+}
+
+/** 다운로드 형식 고르기 (Word / 한글). 바깥을 누르거나 Esc 로 닫힌다. */
+function DownloadMenu({ onPick }: { onPick: (f: ExportFormat) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return (
+    <div className="menu" ref={box}>
+      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        다운로드 ▾
+      </button>
+      {open && (
+        <div className="menu-list" role="menu">
+          {FORMATS.map((f) => (
+            <button
+              key={f.id}
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onPick(f.id)
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -183,15 +231,16 @@ export function DocsPage({ active }: { active: boolean }) {
     }
   }
 
-  const importDocx = async (file: File) => {
-    if (!file.name.toLowerCase().endsWith('.docx')) {
-      notify('Word(.docx) 파일만 가져올 수 있습니다.', 'error')
+  const importFile = async (file: File) => {
+    const lower = file.name.toLowerCase()
+    if (!IMPORT_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+      notify('Word(.docx)나 한글(.hwpx, .hwp) 파일만 가져올 수 있습니다.', 'error')
       return
     }
     setImporting(true)
     try {
       await autosave.flush()
-      const doc = await docsApi.importDocx(file)
+      const doc = await docsApi.importFile(file)
       load(doc)
       refreshDocs()
       notify(`'${file.name}'을(를) 가져왔습니다.`)
@@ -202,13 +251,13 @@ export function DocsPage({ active }: { active: boolean }) {
     }
   }
 
-  /** 지금 화면의 내용이 서버에 저장된 뒤 Word 파일로 내려받는다 */
-  const downloadDocx = async () => {
+  /** 지금 화면의 내용이 서버에 저장된 뒤 Word·한글 파일로 내려받는다 */
+  const download = async (format: ExportFormat) => {
     if (!current) return
     try {
       await autosave.flush()
       const a = document.createElement('a')
-      a.href = docsApi.exportUrl(current.id)
+      a.href = docsApi.exportUrl(current.id, format)
       a.download = ''
       a.click()
     } catch (e) {
@@ -314,7 +363,7 @@ export function DocsPage({ active }: { active: boolean }) {
     <div
       className={`app docs ${showHistory && current ? 'with-history' : ''}`}
       hidden={!active}
-      // 창 어디든 .docx 를 끌어다 놓으면 가져오기
+      // 창 어디든 .docx·.hwpx·.hwp 를 끌어다 놓으면 가져오기
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
@@ -324,7 +373,7 @@ export function DocsPage({ active }: { active: boolean }) {
         if (!e.dataTransfer.files.length) return
         e.preventDefault()
         setDragging(false)
-        void importDocx(e.dataTransfer.files[0])
+        void importFile(e.dataTransfer.files[0])
       }}
     >
       <aside className="sidebar">
@@ -334,19 +383,19 @@ export function DocsPage({ active }: { active: boolean }) {
         <button
           className="btn block"
           disabled={importing}
-          title="Word(.docx) 파일로 새 문서 만들기. 창에 끌어다 놓아도 됩니다."
+          title="Word(.docx)나 한글(.hwpx, .hwp) 파일로 새 문서 만들기. 창에 끌어다 놓아도 됩니다."
           onClick={() => importInput.current?.click()}
         >
-          {importing ? '가져오는 중…' : 'Word 가져오기'}
+          {importing ? '가져오는 중…' : 'Word·한글 가져오기'}
         </button>
         <input
           ref={importInput}
           type="file"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept={IMPORT_ACCEPT}
           hidden
           onChange={(e) => {
             const file = e.target.files?.[0]
-            if (file) void importDocx(file)
+            if (file) void importFile(file)
             e.target.value = ''
           }}
         />
@@ -395,9 +444,7 @@ export function DocsPage({ active }: { active: boolean }) {
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
-                <button className="btn" onClick={() => void downloadDocx()} title="지금 내용을 Word(.docx) 파일로 내려받기">
-                  Word로 다운로드
-                </button>
+                <DownloadMenu onPick={(f) => void download(f)} />
                 <button className="btn primary" onClick={() => setSaveOpen(true)} title="Ctrl+S">
                   버전 저장
                 </button>
@@ -410,13 +457,13 @@ export function DocsPage({ active }: { active: boolean }) {
             <div className="empty-box">
               <h1>문서</h1>
               <p className="muted">서식 있는 글을 쓰고, 자동 저장과 버전 기록으로 지킵니다.</p>
-              <p className="muted small">Word(.docx) 파일을 이 창에 끌어다 놓으면 가져옵니다.</p>
+              <p className="muted small">Word(.docx)나 한글(.hwpx, .hwp) 파일을 이 창에 끌어다 놓으면 가져옵니다.</p>
               <div className="empty-actions">
                 <button className="btn primary" onClick={createDoc}>
                   새 문서 만들기
                 </button>
                 <button className="btn" onClick={() => importInput.current?.click()}>
-                  Word 가져오기
+                  Word·한글 가져오기
                 </button>
               </div>
             </div>
@@ -456,9 +503,11 @@ export function DocsPage({ active }: { active: boolean }) {
                     <button className="btn small" onClick={() => void restoreVersion(v)}>
                       복원
                     </button>
-                    <a className="btn small" href={docsApi.versionExportUrl(v.id)} download title="이 버전을 Word(.docx)로">
-                      다운로드
-                    </a>
+                    {FORMATS.map((f) => (
+                      <a key={f.id} className="btn small" href={docsApi.versionExportUrl(v.id, f.id)} download title={`이 버전을 ${f.label}로 다운로드`}>
+                        {f.id === 'docx' ? 'Word' : '한글'}
+                      </a>
+                    ))}
                     <button className="btn small danger" onClick={() => void deleteVersion(v)}>
                       삭제
                     </button>
@@ -473,7 +522,7 @@ export function DocsPage({ active }: { active: boolean }) {
       <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
       <PreviewDialog version={preview} onClose={() => setPreview(null)} onRestore={(v) => void restoreVersion(v)} />
       {dragging && (
-        <div className="drop-overlay" onDragLeave={() => setDragging(false)}>Word(.docx) 파일을 놓으면 새 문서로 가져옵니다
+        <div className="drop-overlay" onDragLeave={() => setDragging(false)}>Word·한글 파일을 놓으면 새 문서로 가져옵니다
         </div>
       )}
       {toastElement}

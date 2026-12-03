@@ -1,6 +1,11 @@
 import type { DocDetail, DocSummary, DocVersionDetail, DocVersionSummary } from '../types'
 import { request } from './client'
 
+export type ExportFormat = 'docx' | 'hwpx'
+
+/** 가져올 수 있는 파일 (서버 routers/docs.py 의 IMPORTERS 와 맞출 것) */
+export const IMPORT_EXTENSIONS = ['.docx', '.hwpx', '.hwp']
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
@@ -12,13 +17,14 @@ export const docsApi = {
   get: (id: number) => request<DocDetail>(`/api/docs/${id}`),
   create: (name?: string, content = '') => request<DocDetail>('/api/docs', json('POST', { name, content })),
   saveDraft: (id: number, content: string) => request<DocSummary>(`/api/docs/${id}/draft`, json('PUT', { content })),
-  importDocx: (file: File) => {
+  /** Word(.docx)·한/글(.hwpx, .hwp) 파일로 새 문서 */
+  importFile: (file: File) => {
     const form = new FormData()
     form.append('file', file)
     return request<DocDetail>('/api/docs/import', { method: 'POST', body: form })
   },
-  exportUrl: (id: number) => `/api/docs/${id}/export`,
-  versionExportUrl: (vid: number) => `/api/doc-versions/${vid}/export`,
+  exportUrl: (id: number, format: ExportFormat) => `/api/docs/${id}/export?format=${format}`,
+  versionExportUrl: (vid: number, format: ExportFormat) => `/api/doc-versions/${vid}/export?format=${format}`,
   rename: (id: number, name: string) => request<DocSummary>(`/api/docs/${id}`, json('PATCH', { name })),
   remove: (id: number) => request<void>(`/api/docs/${id}`, { method: 'DELETE' }),
 

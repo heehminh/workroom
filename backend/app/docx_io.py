@@ -12,8 +12,13 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
+import zipfile
+from pathlib import Path
+
+import docx
 import mammoth
 from docx import Document
+from docx.opc.exceptions import PackageNotFoundError
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
@@ -414,8 +419,24 @@ def _int(v: str | None, default: int) -> int:
         return default
 
 
+def _new_document():
+    """python-docx 의 빈 문서 틀(default.docx)로 시작한다. 그 파일이 지워졌으면(문서 파일을 지우는 정리·보안
+    프로그램 등) 같은 패키지에 XML 로 들어 있는 원본(default-docx-template 폴더)을 묶어서 쓴다."""
+    try:
+        return Document()
+    except PackageNotFoundError:
+        base = Path(docx.__file__).parent / "templates" / "default-docx-template"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(base.rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(base).as_posix())
+        buf.seek(0)
+        return Document(buf)
+
+
 def html_to_docx(html: str, title: str = "") -> bytes:
-    doc = Document()
+    doc = _new_document()
     for name in ("Normal", "Heading 1", "Heading 2", "Heading 3", "Quote", "List Bullet", "List Number", "Title"):
         _set_east_asia_font(doc.styles[name], KOREAN_FONT)
     doc.styles["Normal"].font.size = Pt(11)
