@@ -8,8 +8,19 @@ export interface MenuItem {
   divider?: boolean
 }
 
+interface MenuProps {
+  items: MenuItem[]
+  label?: ReactNode
+  /** 단추 모양 (기본: '다운로드 ▾' 같은 보통 단추) */
+  buttonClass?: string
+  /** 화살표(▾) 없이 label 만 */
+  bare?: boolean
+  ariaLabel?: string
+  title?: string
+}
+
 /** '다운로드 ▾' 단추와 펼침 목록. 바깥을 누르거나 Esc 로 닫힌다. */
-export function DownloadMenu({ items, label = '다운로드' }: { items: MenuItem[]; label?: string }) {
+export function DownloadMenu({ items, label = '다운로드', buttonClass = 'btn', bare = false, ariaLabel, title }: MenuProps) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -27,8 +38,17 @@ export function DownloadMenu({ items, label = '다운로드' }: { items: MenuIte
   }, [open])
   return (
     <div className="menu" ref={box}>
-      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {label} ▾
+      <button
+        type="button"
+        className={buttonClass}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        title={title}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {label}
+        {!bare && ' ▾'}
       </button>
       {open && (
         <div className="menu-list" role="menu">

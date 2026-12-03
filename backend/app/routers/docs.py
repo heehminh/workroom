@@ -4,13 +4,13 @@ from typing import Literal
 from pathlib import PurePath
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from .. import config, docs_repo, docx_io, hwpx_io
 from ..deps import get_db
 from ..schemas import (
-    DocCreate, DocDetail, DocDraft, DocSummary, DocVersionDetail, DocVersionSummary, RenameRequest, SaveVersionRequest,
+    DocCreate, DocDetail, DocDraft, DocMove, DocSummary, DocVersionDetail, DocVersionSummary, RenameRequest, SaveVersionRequest,
 )
 
 router = APIRouter(prefix="/api/docs", tags=["docs"])
@@ -65,12 +65,14 @@ def list_docs(conn: sqlite3.Connection = Depends(get_db)):
 
 @router.post("", response_model=DocDetail, status_code=201)
 def create_doc(body: DocCreate, conn: sqlite3.Connection = Depends(get_db)):
-    doc_id = docs_repo.create_doc(conn, body.name.strip() or "제목 없는 문서", body.content)
+    doc_id = docs_repo.create_doc(conn, body.name.strip() or "제목 없는 문서", body.content, folder_id=body.folder_id)
     return docs_repo.get_doc(conn, doc_id)
 
 
 @router.post("/import", response_model=DocDetail, status_code=201)
-async def import_document(file: UploadFile, conn: sqlite3.Connection = Depends(get_db)):
+async def import_document(
+    file: UploadFile, folder_id: int | None = Form(default=None), conn: sqlite3.Connection = Depends(get_db),
+):
     """Word(.docx)·한/글(.hwpx, .hwp) 파일로 새 문서를 만든다."""
     filename = PurePath(file.filename or "문서").name
     suffix = PurePath(filename).suffix.lower()
@@ -87,7 +89,7 @@ async def import_document(file: UploadFile, conn: sqlite3.Connection = Depends(g
     except error as e:
         raise HTTPException(400, str(e)) from e
     name = PurePath(filename).stem.strip() or "가져온 문서"
-    doc_id = docs_repo.create_doc(conn, name, html, kind="import", note=f"{filename}에서 가져옴")
+    doc_id = docs_repo.create_doc(conn, name, html, kind="import", note=f"{filename}에서 가져옴", folder_id=folder_id)
     return docs_repo.get_doc(conn, doc_id)
 
 
@@ -113,6 +115,16 @@ def save_draft(doc_id: int, body: DocDraft, conn: sqlite3.Connection = Depends(g
 @router.patch("/{doc_id}", response_model=DocSummary)
 def rename_doc(doc_id: int, body: RenameRequest, conn: sqlite3.Connection = Depends(get_db)):
     if not docs_repo.rename_doc(conn, doc_id, body.name.strip()):
+        raise HTTPException(404, NOT_FOUND)
+    return _require_doc(conn, doc_id)
+
+
+@router.put("/{doc_id}/folder", response_model=DocSummary)
+def move_doc(doc_id: int, body: DocMove, conn: sqlite3.Connection = Depends(get_db)):
+    """문서를 다른 폴더로 옮긴다 (folder_id 가 null 이면 폴더 밖으로)."""
+    if body.folder_id is not None and docs_repo.get_folder(conn, body.folder_id) is None:
+        raise HTTPException(404, "폴더를 찾을 수 없습니다.")
+    if not docs_repo.move_doc(conn, doc_id, body.folder_id):
         raise HTTPException(404, NOT_FOUND)
     return _require_doc(conn, doc_id)
 

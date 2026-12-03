@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
+import { DocTree } from '../components/DocTree'
 import { DownloadMenu } from '../components/DownloadMenu'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { formatDateTime, formatRelative } from '../lib/format'
-import type { OpenRequest, DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
+import type { OpenRequest, DocDetail, DocFolder, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
 const LAST_DOC_KEY = 'workroom:last-doc'
@@ -102,6 +103,7 @@ function PreviewDialog({ version, onClose, onRestore }: {
  */
 export function DocsPage({ active, openRequest }: { active: boolean; openRequest: OpenRequest | null }) {
   const [docs, setDocs] = useState<DocSummary[]>([])
+  const [folders, setFolders] = useState<DocFolder[]>([])
   const [current, setCurrent] = useState<DocDetail | null>(null)
   const [html, setHtml] = useState('')
   /** 불러올 때마다 올려서 편집기를 새로 만든다 (실행 취소 기록도 함께 초기화) */
@@ -119,6 +121,9 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
 
   const refreshDocs = useCallback(() => {
     docsApi.list().then(setDocs).catch(() => {})
+  }, [])
+  const refreshFolders = useCallback(() => {
+    docsApi.listFolders().then(setFolders).catch(() => {})
   }, [])
   const autosave = useAutosave(current?.id ?? null, html, docsApi.saveDraft, refreshDocs)
   const reloadVersions = () => setVersionsSeq((n) => n + 1)
@@ -154,6 +159,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
   // 화면이 보일 때마다 목록을 새로 읽는다. 처음에는 마지막으로 연 문서를 다시 연다.
   useEffect(() => {
     if (!active) return
+    refreshFolders()
     docsApi
       .list()
       .then((list) => {
@@ -165,7 +171,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
         if (target) void openDoc(target.id)
       })
       .catch(fail)
-  }, [active, fail, openDoc])
+  }, [active, fail, openDoc, refreshFolders])
 
   // 전체 검색에서 고른 문서를 연다. 처음 열 때의 '마지막 문서 다시 열기'가 덮어쓰지 않게 먼저 표시한다
   const handledSeq = useRef(0)
@@ -189,10 +195,13 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
     [autosave],
   )
 
-  const createDoc = async () => {
+  // 새 문서·가져온 문서는 지금 열어 둔 문서와 같은 폴더에 (폴더 메뉴의 '이 폴더에 새 문서'는 그 폴더에)
+  const currentFolder = current ? (docs.find((d) => d.id === current.id)?.folder_id ?? null) : null
+
+  const createDoc = async (folderId: number | null = currentFolder) => {
     try {
       await autosave.flush()
-      const doc = await docsApi.create()
+      const doc = await docsApi.create(undefined, '', folderId)
       load(doc)
       refreshDocs()
     } catch (e) {
@@ -209,7 +218,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
     setImporting(true)
     try {
       await autosave.flush()
-      const doc = await docsApi.importFile(file)
+      const doc = await docsApi.importFile(file, currentFolder)
       load(doc)
       refreshDocs()
       notify(`'${file.name}'을(를) 가져왔습니다.`)
@@ -260,6 +269,50 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
       }
       refreshDocs()
       notify(`'${d.name}'을(를) 휴지통으로 옮겼습니다.`)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const moveDoc = async (docId: number, folderId: number | null) => {
+    try {
+      await docsApi.move(docId, folderId)
+      refreshDocs()
+      refreshFolders()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const createFolder = async (name: string) => {
+    try {
+      await docsApi.createFolder(name)
+      refreshFolders()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const renameFolder = async (f: DocFolder, name: string) => {
+    try {
+      await docsApi.renameFolder(f.id, name)
+      refreshFolders()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const deleteFolder = async (f: DocFolder) => {
+    const n = docs.filter((d) => d.folder_id === f.id).length
+    const msg = n
+      ? `'${f.name}' 폴더를 지울까요? 안의 문서 ${n}개는 지워지지 않고 '폴더 없음'으로 옮겨집니다.`
+      : `'${f.name}' 폴더를 지울까요?`
+    if (!confirm(msg)) return
+    try {
+      await docsApi.removeFolder(f.id)
+      refreshFolders()
+      refreshDocs()
+      notify(`'${f.name}' 폴더를 지웠습니다.`)
     } catch (e) {
       fail(e)
     }
@@ -373,7 +426,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
       }}
     >
       <aside className="sidebar">
-        <button className="btn primary block" onClick={createDoc}>
+        <button className="btn primary block" onClick={() => void createDoc()}>
           새 문서
         </button>
         <button
@@ -395,29 +448,18 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
             e.target.value = ''
           }}
         />
-        <h2 className="section-title">문서</h2>
-        {docs.length === 0 ? (
-          <p className="muted small">아직 문서가 없습니다.</p>
-        ) : (
-          <ul className="file-list">
-            {docs.map((d) => (
-              <li key={d.id} className={d.id === current?.id ? 'active' : undefined}>
-                <button className="file-item" onClick={() => void openDoc(d.id)}>
-                  <span className="file-name">
-                    {d.dirty && <span className="dot" title="버전으로 저장하지 않은 변경사항" />}
-                    {d.name}
-                  </span>
-                  <span className="file-meta">
-                    {d.chars.toLocaleString()}자 · 버전 {d.version_count} · {formatRelative(d.updated_at)}
-                  </span>
-                </button>
-                <button className="icon-btn danger" title="휴지통으로" onClick={() => void deleteDoc(d)}>
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DocTree
+          docs={docs}
+          folders={folders}
+          currentId={current?.id ?? null}
+          onOpen={(id) => void openDoc(id)}
+          onDelete={(d) => void deleteDoc(d)}
+          onMove={(id, folderId) => void moveDoc(id, folderId)}
+          onCreateFolder={(name) => void createFolder(name)}
+          onRenameFolder={(f, name) => void renameFolder(f, name)}
+          onDeleteFolder={(f) => void deleteFolder(f)}
+          onNewDocIn={(folderId) => void createDoc(folderId)}
+        />
       </aside>
 
       <main className="main">
@@ -469,7 +511,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
               <p className="muted">서식 있는 글을 쓰고, 자동 저장과 버전 기록으로 지킵니다.</p>
               <p className="muted small">Word(.docx)나 한글(.hwpx, .hwp) 파일을 이 창에 끌어다 놓으면 가져옵니다.</p>
               <div className="empty-actions">
-                <button className="btn primary" onClick={createDoc}>
+                <button className="btn primary" onClick={() => void createDoc()}>
                   새 문서 만들기
                 </button>
                 <button className="btn" onClick={() => importInput.current?.click()}>

@@ -297,12 +297,15 @@ a.btn {
 .file-list li.active {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+/* 줄 끝 단추는 마우스를 올리거나 키보드로 들어오면 보인다 (visibility 로 숨기면 Tab 으로 못 감) */
 .file-list li .icon-btn {
-  visibility: hidden;
+  opacity: 0;
   margin-right: 6px;
 }
-.file-list li:hover .icon-btn {
-  visibility: visible;
+.file-list li:hover .icon-btn,
+.file-list li:focus-within .icon-btn,
+.file-list li .icon-btn[aria-expanded='true'] {
+  opacity: 1;
 }
 .file-item {
   flex: 1;
@@ -2149,4 +2152,108 @@ button.tag-chip:hover {
   .pdf-notes {
     display: none;
   }
+}
+
+/* ---------- 문서 폴더 (대분류) ---------- */
+.doc-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.doc-tree-head .icon-btn {
+  width: auto;
+  padding: 0 6px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.doc-folder {
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+.doc-folder.drop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.doc-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.doc-folder-head:hover {
+  background: var(--surface-2);
+}
+.doc-folder-head .icon-btn {
+  opacity: 0;
+  margin-right: 4px;
+}
+.doc-folder-head:hover .icon-btn,
+.doc-folder-head:focus-within .icon-btn,
+.doc-folder-head .icon-btn[aria-expanded='true'] {
+  opacity: 1;
+}
+.folder-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.folder-toggle.static {
+  cursor: default;
+  font-weight: 500;
+}
+.folder-caret {
+  width: 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.folder-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.folder-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.doc-folder .file-list {
+  margin-left: 12px;
+}
+.doc-folder.loose .file-list {
+  margin-left: 0;
+}
+.folder-empty {
+  margin: 2px 0 6px 28px;
+}
+.folder-name-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  margin: 2px 0 4px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+.doc-tree .menu-list {
+  z-index: 20;
+  min-width: 180px;
+}
+.doc-tree li[draggable='true'] {
+  cursor: grab;
 }

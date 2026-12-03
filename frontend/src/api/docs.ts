@@ -1,4 +1,4 @@
-import type { DocDetail, DocSummary, DocVersionDetail, DocVersionSummary } from '../types'
+import type { DocDetail, DocFolder, DocSummary, DocVersionDetail, DocVersionSummary } from '../types'
 import { request } from './client'
 
 export type ExportFormat = 'docx' | 'hwpx'
@@ -15,18 +15,28 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const docsApi = {
   list: () => request<DocSummary[]>('/api/docs'),
   get: (id: number) => request<DocDetail>(`/api/docs/${id}`),
-  create: (name?: string, content = '') => request<DocDetail>('/api/docs', json('POST', { name, content })),
+  create: (name?: string, content = '', folderId: number | null = null) =>
+    request<DocDetail>('/api/docs', json('POST', { name, content, folder_id: folderId })),
   saveDraft: (id: number, content: string) => request<DocSummary>(`/api/docs/${id}/draft`, json('PUT', { content })),
   /** Word(.docx)·한/글(.hwpx, .hwp) 파일로 새 문서 */
-  importFile: (file: File) => {
+  importFile: (file: File, folderId: number | null = null) => {
     const form = new FormData()
     form.append('file', file)
+    if (folderId !== null) form.append('folder_id', String(folderId))
     return request<DocDetail>('/api/docs/import', { method: 'POST', body: form })
   },
   exportUrl: (id: number, format: ExportFormat) => `/api/docs/${id}/export?format=${format}`,
   versionExportUrl: (vid: number, format: ExportFormat) => `/api/doc-versions/${vid}/export?format=${format}`,
   rename: (id: number, name: string) => request<DocSummary>(`/api/docs/${id}`, json('PATCH', { name })),
   remove: (id: number) => request<void>(`/api/docs/${id}`, { method: 'DELETE' }),
+  /** 다른 폴더로 (null = 폴더 밖으로) */
+  move: (id: number, folderId: number | null) =>
+    request<DocSummary>(`/api/docs/${id}/folder`, json('PUT', { folder_id: folderId })),
+
+  listFolders: () => request<DocFolder[]>('/api/doc-folders'),
+  createFolder: (name: string) => request<DocFolder>('/api/doc-folders', json('POST', { name })),
+  renameFolder: (id: number, name: string) => request<DocFolder>(`/api/doc-folders/${id}`, json('PATCH', { name })),
+  removeFolder: (id: number) => request<void>(`/api/doc-folders/${id}`, { method: 'DELETE' }),
 
   listVersions: (id: number) => request<DocVersionSummary[]>(`/api/docs/${id}/versions`),
   saveVersion: (id: number, note: string) =>

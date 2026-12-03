@@ -130,6 +130,18 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_vault_notes_version ON vault_notes(version_id, page);
     """,
+    # 8: 문서 폴더 (대분류). 폴더를 지우면 안의 문서는 '폴더 없음'으로 돌아간다.
+    """
+    CREATE TABLE doc_folders (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT    NOT NULL,
+        position    INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT    NOT NULL,
+        updated_at  TEXT    NOT NULL
+    );
+    ALTER TABLE docs ADD COLUMN folder_id INTEGER REFERENCES doc_folders(id) ON DELETE SET NULL;
+    CREATE INDEX idx_docs_folder ON docs(folder_id);
+    """,
 ]
 
 

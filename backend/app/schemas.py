@@ -188,6 +188,7 @@ MAX_DOC_CHARS = 30_000_000
 class DocSummary(BaseModel):
     id: int
     name: str
+    folder_id: int | None = None
     chars: int  # 공백 제외 글자 수
     dirty: bool
     version_count: int
@@ -203,6 +204,24 @@ class DocDetail(DocSummary):
 class DocCreate(BaseModel):
     name: str = Field(default="제목 없는 문서", min_length=1, max_length=255)
     content: str = Field(default="", max_length=MAX_DOC_CHARS)
+    folder_id: int | None = None
+
+
+class DocMove(BaseModel):
+    folder_id: int | None  # None = 폴더 없음
+
+
+class DocFolder(BaseModel):
+    id: int
+    name: str
+    position: int
+    doc_count: int
+    created_at: str
+    updated_at: str
+
+
+class DocFolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
 
 
 class DocDraft(BaseModel):

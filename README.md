@@ -54,6 +54,10 @@
 - 표 편집과 같은 방식: 쓰는 대로 **자동 저장**, `버전 저장`(Ctrl+S)으로 기록을 남기고 `기록`에서 **보기 / 복원 / 삭제**
 - 아래쪽에 글자 수(공백 제외 / 포함)와 단어 수. 다시 열면 마지막으로 보던 문서가 열린다
 - 지우면 휴지통으로 가고, 백업에도 포함된다
+- **폴더(대분류)**: 왼쪽 `문서` 옆 `＋📁` 로 폴더 만들기. 문서를 폴더로 끌어다 놓거나, 문서 줄의 `⋯` 메뉴로 옮기기·꺼내기
+  - 폴더 이름을 누르면 접기/펼치기 (이 브라우저에 기억), 두 번 누르면 이름 바꾸기. 폴더의 `⋯` 메뉴: 이 폴더에 새 문서, 이름 바꾸기, 삭제
+  - 새 문서·가져온 문서는 지금 열어 둔 문서와 같은 폴더에 들어간다
+  - 폴더를 지워도 안의 문서는 지워지지 않고 `폴더 없음`으로 옮겨진다
 - **Word(.docx) 가져오기**: `Word·한글 가져오기` 버튼 또는 창에 끌어다 놓기 → 새 문서로 (기록에 `가져옴` 버전)
   - 제목·굵게·기울임·밑줄·취소선·형광펜·링크·목록·인용·표(병합 칸 포함)·그림을 가져온다
   - 정렬, 글꼴·글자 크기·색, 머리글/바닥글, 각주, 목록 들여쓰기 단계는 가져오지 않는다 (mammoth 한계)
@@ -216,7 +220,7 @@ backend/
     diff.py          두 표의 변경 요약 계산
     table.py         강조 색 목록, marks 모양 맞추기
     blobs.py         보관함 파일 내용 저장 (해시 이름, 중복 제거)
-    docs_repo.py     문서 SQL (문서/버전, 글자 수 계산)
+    docs_repo.py     문서 SQL (문서/버전/폴더, 글자 수 계산)
     docx_io.py       Word 가져오기(mammoth) / 내보내기(python-docx, 편집기 HTML → docx)
     hwpx_io.py       한/글 가져오기·내보내기 (python-hwpx). _hwpx_skeleton.py 는 빈 문서 틀 사본
     search.py        전체 검색 (표 셀·머리글, 문서 본문 글자, 보관함; 찾은 곳 앞뒤 글자 잘라 보여 주기)
@@ -282,14 +286,17 @@ frontend/
 | DELETE | `/api/versions/{id}` | 버전 삭제 |
 | GET | `/api/versions/{id}/export?format=csv\|xlsx` | 그 버전을 다운로드 (기본 csv) |
 | GET | `/api/docs` | 문서 목록 |
-| POST | `/api/docs` | 새 문서 `{name?, content?}` → v1 생성 |
-| POST | `/api/docs/import` | Word(.docx)·한글(.hwpx, .hwp) 가져오기 (multipart `file`) → 새 문서 |
+| POST | `/api/docs` | 새 문서 `{name?, content?, folder_id?}` → v1 생성 |
+| POST | `/api/docs/import` | Word(.docx)·한글(.hwpx, .hwp) 가져오기 (multipart `file`, 선택 `folder_id`) → 새 문서 |
 | GET | `/api/docs/{id}/export?format=docx\|hwpx` | 현재 본문을 다운로드 (기본 docx) |
 | GET | `/api/doc-versions/{id}/export?format=docx\|hwpx` | 그 버전을 다운로드 |
 | GET | `/api/docs/{id}` | 문서 + 현재 본문 |
 | PUT | `/api/docs/{id}/draft` | 본문 자동 저장 `{content}` |
 | PATCH | `/api/docs/{id}` | 이름 변경 `{name}` |
 | DELETE | `/api/docs/{id}` | 휴지통으로 옮김 |
+| PUT | `/api/docs/{id}/folder` | 다른 폴더로 `{folder_id}` (null = 폴더 밖으로) |
+| GET / POST | `/api/doc-folders` | 폴더 목록 / 만들기 `{name}` |
+| PATCH / DELETE | `/api/doc-folders/{id}` | 폴더 이름 바꾸기 `{name}` / 삭제 (안의 문서는 폴더 없음으로) |
 | GET / POST | `/api/docs/{id}/versions` | 버전 목록 / 버전 저장 `{note}` |
 | GET / DELETE | `/api/doc-versions/{id}` | 버전 내용 / 삭제 |
 | POST | `/api/doc-versions/{id}/restore` | 그 버전으로 되돌리고 `restore` 버전 기록 |

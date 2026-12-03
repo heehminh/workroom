@@ -10,7 +10,7 @@ from . import config, trash
 from .backup import BackupService
 from .db import connect, migrate
 from .legacy import migrate_legacy_names
-from .routers import backup as backup_router, docs, files, pdf_notes as pdf_notes_router, search as search_router, trash as trash_router, vault, versions
+from .routers import backup as backup_router, doc_folders, docs, files, pdf_notes as pdf_notes_router, search as search_router, trash as trash_router, vault, versions
 
 
 def create_app(
@@ -52,6 +52,7 @@ def create_app(
     app.include_router(backup_router.router)
     app.include_router(search_router.router)
     app.include_router(pdf_notes_router.router)
+    app.include_router(doc_folders.router)
     app.include_router(docs.router)
     app.include_router(docs.versions_router)
 

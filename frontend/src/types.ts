@@ -132,6 +132,8 @@ export interface BackupStatus {
 export interface DocSummary {
   id: number
   name: string
+  /** 들어 있는 폴더 (null = 폴더 없음) */
+  folder_id: number | null
   /** 공백 제외 글자 수 */
   chars: number
   dirty: boolean
@@ -204,6 +206,16 @@ export interface PdfNote {
   text: string
   color: NoteColor
   collapsed: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** 문서 폴더 (대분류) */
+export interface DocFolder {
+  id: number
+  name: string
+  position: number
+  doc_count: number
   created_at: string
   updated_at: string
 }

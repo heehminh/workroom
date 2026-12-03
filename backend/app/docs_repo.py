@@ -8,7 +8,7 @@ from .repo import now
 DocVersionKind = Literal["create", "import", "save", "restore"]
 
 _SUMMARY_COLUMNS = """
-    d.id, d.name, d.chars, d.dirty, d.created_at, d.updated_at,
+    d.id, d.name, d.folder_id, d.chars, d.dirty, d.created_at, d.updated_at,
     (SELECT COUNT(*) FROM doc_versions v WHERE v.doc_id = d.id) AS version_count
 """
 _VERSION_COLUMNS = "id, doc_id, version_no, kind, note, chars, created_at"
@@ -64,13 +64,16 @@ def get_doc(conn: sqlite3.Connection, doc_id: int) -> dict | None:
 
 def create_doc(
     conn: sqlite3.Connection, name: str, content: str = "", kind: DocVersionKind = "create", note: str = "새 문서",
+    folder_id: int | None = None,
 ) -> int:
-    """문서를 만들고 첫 버전(v1)을 기록한다."""
+    """문서를 만들고 첫 버전(v1)을 기록한다. 없는 폴더를 주면 폴더 없이 만든다."""
+    if folder_id is not None and get_folder(conn, folder_id) is None:
+        folder_id = None
     ts = now()
     with conn:
         cur = conn.execute(
-            "INSERT INTO docs (name, content, chars, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (name, content, count_chars(content), ts, ts),
+            "INSERT INTO docs (name, content, chars, folder_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (name, content, count_chars(content), folder_id, ts, ts),
         )
         doc_id = cur.lastrowid
         _insert_version(conn, doc_id, kind, note, content)
@@ -194,3 +197,54 @@ def search_sources(conn: sqlite3.Connection) -> list[dict]:
         "SELECT id, name, content, updated_at FROM docs WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC"
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---------- 폴더 (대분류) ----------
+
+_FOLDER_COLUMNS = """f.id, f.name, f.position, f.created_at, f.updated_at,
+    (SELECT COUNT(*) FROM docs d WHERE d.folder_id = f.id AND d.deleted_at IS NULL) AS doc_count"""
+
+
+def list_folders(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(f"SELECT {_FOLDER_COLUMNS} FROM doc_folders f ORDER BY f.position, f.id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_folder(conn: sqlite3.Connection, folder_id: int) -> dict | None:
+    row = conn.execute(f"SELECT {_FOLDER_COLUMNS} FROM doc_folders f WHERE f.id = ?", (folder_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_folder(conn: sqlite3.Connection, name: str) -> int:
+    """맨 뒤에 새 폴더"""
+    ts = now()
+    with conn:
+        (last,) = conn.execute("SELECT COALESCE(MAX(position), -1) FROM doc_folders").fetchone()
+        cur = conn.execute(
+            "INSERT INTO doc_folders (name, position, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (name, last + 1, ts, ts),
+        )
+    return cur.lastrowid
+
+
+def rename_folder(conn: sqlite3.Connection, folder_id: int, name: str) -> bool:
+    with conn:
+        cur = conn.execute("UPDATE doc_folders SET name = ?, updated_at = ? WHERE id = ?", (name, now(), folder_id))
+    return cur.rowcount > 0
+
+
+def delete_folder(conn: sqlite3.Connection, folder_id: int) -> bool:
+    """폴더만 지운다. 안의 문서(휴지통 것 포함)는 폴더 없음으로."""
+    with conn:
+        conn.execute("UPDATE docs SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
+        cur = conn.execute("DELETE FROM doc_folders WHERE id = ?", (folder_id,))
+    return cur.rowcount > 0
+
+
+def move_doc(conn: sqlite3.Connection, doc_id: int, folder_id: int | None) -> bool:
+    """문서를 다른 폴더로 (None = 폴더 없음). 수정 시각은 바꾸지 않는다 (내용이 바뀐 게 아니므로)."""
+    with conn:
+        cur = conn.execute(
+            "UPDATE docs SET folder_id = ? WHERE id = ? AND deleted_at IS NULL", (folder_id, doc_id)
+        )
+    return cur.rowcount > 0
