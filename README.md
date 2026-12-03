@@ -4,6 +4,10 @@
 상단 탭: **표 편집**(CSV) · **문서**(서식 있는 글, Word·한글 가져오기·내보내기) · **파일 보관함**(PDF 등 아무 파일이나 원본 그대로 보관) · **휴지통**
 화면 오른쪽 위에서 **자동 / 라이트 / 다크** 테마를 고를 수 있다 (자동은 윈도우 설정을 따름, 선택은 이 브라우저에 기억됨).
 
+**전체 검색 (Ctrl+K)**: 어느 탭에서든 Ctrl+K 또는 상단 `검색` 버튼. 표의 이름·머리글·셀, 문서의 이름·본문, 보관함의 이름·메모·태그를
+한 번에 찾는다 (대소문자 무시, 휴지통에 있는 것은 제외). ↑↓ 로 고르고 Enter(또는 클릭)로 연다.
+표의 셀·머리글 결과를 열면 그 파일이 열리고 표 검색 칸에 검색어가 걸린다. Esc 로 닫는다.
+
 ## 표 편집
 
 - 업로드: UTF-8 / EUC-KR(엑셀 한글 CSV) 인코딩, `,` `;` 탭 `|` 구분자 자동 인식
@@ -198,11 +202,12 @@ backend/
     docs_repo.py     문서 SQL (문서/버전, 글자 수 계산)
     docx_io.py       Word 가져오기(mammoth) / 내보내기(python-docx, 편집기 HTML → docx)
     hwpx_io.py       한/글 가져오기·내보내기 (python-hwpx). _hwpx_skeleton.py 는 빈 문서 틀 사본
+    search.py        전체 검색 (표 셀·머리글, 문서 본문 글자, 보관함; 찾은 곳 앞뒤 글자 잘라 보여 주기)
     vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
     backup.py        자동 백업 (DB 스냅샷 zip, 보관함 파일 복사, 오래된 것 정리, 1시간마다 확인)
-    routers/         /api/files, /api/versions, /api/docs, /api/doc-versions, /api/vault, /api/trash 엔드포인트
+    routers/         /api/files, /api/versions, /api/docs, /api/doc-versions, /api/vault, /api/trash, /api/search 엔드포인트
   run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
 frontend/
@@ -283,6 +288,7 @@ frontend/
 | POST | `/api/trash/{kind}/{id}/restore` | 복원 → `{name}` |
 | DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |
 | DELETE | `/api/trash` | 휴지통 비우기 |
+| GET | `/api/search?q=` | 전체 검색 → `[{kind: file\|doc\|vault, id, name, where, snippet, label, row, col}]` (종류마다 최대 20개, 한 파일의 셀은 3개까지) |
 | GET | `/api/backup` | 백업 상태 (폴더, 마지막 백업, 스냅샷 수, 마지막 오류) |
 | POST | `/api/backup` | 지금 백업 |
 

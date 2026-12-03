@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BackupIndicator } from './components/BackupIndicator'
+import { SearchDialog } from './components/SearchDialog'
 import { useTheme, type Theme } from './hooks/useTheme'
 import { CsvEditor } from './pages/CsvEditor'
 import { TrashPage } from './pages/TrashPage'
 import { VaultPage } from './pages/VaultPage'
+import type { OpenRequest, SearchHit } from './types'
 
 // 문서 편집기(TipTap)는 무거워서 따로 불러온다
 const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })))
@@ -35,6 +37,32 @@ const tabFromHash = (): Tab => {
 export default function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const { theme, setTheme } = useTheme()
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null)
+
+  // Ctrl+K: 전체 검색. 표·문서 편집기 안에 커서가 있어도 먼저 받도록 capture 단계에서 듣는다
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      e.stopPropagation()
+      setSearchOpen(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  /** 검색 결과를 연다: 그 탭으로 옮기고 (주소의 # 가 기준), 그 화면에 "이것을 열어라" 요청을 보낸다 */
+  const openHit = (hit: SearchHit, query: string) => {
+    setSearchOpen(false)
+    window.location.hash = { file: '#/', doc: '#/docs', vault: '#/vault' }[hit.kind]
+    setOpenRequest((prev) => ({
+      kind: hit.kind,
+      id: hit.id,
+      query: hit.where === 'cell' || hit.where === 'header' ? query : '',
+      seq: (prev?.seq ?? 0) + 1,
+    }))
+  }
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash())
@@ -68,6 +96,9 @@ export default function App() {
             </a>
           ))}
         </div>
+        <button type="button" className="search-button" onClick={() => setSearchOpen(true)} title="표·문서·보관함에서 찾기">
+          검색 <kbd>Ctrl+K</kbd>
+        </button>
         <BackupIndicator />
         <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
           {THEMES.map((t) => (
@@ -84,12 +115,13 @@ export default function App() {
           ))}
         </div>
       </nav>
-      <CsvEditor active={tab === 'csv'} />
+      <CsvEditor active={tab === 'csv'} openRequest={openRequest?.kind === 'file' ? openRequest : null} />
       <Suspense fallback={null}>
-        <DocsPage active={tab === 'docs'} />
+        <DocsPage active={tab === 'docs'} openRequest={openRequest?.kind === 'doc' ? openRequest : null} />
       </Suspense>
-      <VaultPage active={tab === 'vault'} />
+      <VaultPage active={tab === 'vault'} openRequest={openRequest?.kind === 'vault' ? openRequest : null} />
       <TrashPage active={tab === 'trash'} />
+      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} onPick={openHit} />
     </div>
   )
 }

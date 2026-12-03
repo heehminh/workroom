@@ -186,3 +186,11 @@ def _insert_version(conn: sqlite3.Connection, doc_id: int, kind: DocVersionKind,
         (doc_id, version_no, kind, note, content, count_chars(content), ts),
     )
     return cur.lastrowid
+
+
+def search_sources(conn: sqlite3.Connection) -> list[dict]:
+    """검색용: 휴지통에 없는 문서 전부 (본문 HTML 포함). 글자만 뽑아 찾는 일은 search.py 가 한다."""
+    rows = conn.execute(
+        "SELECT id, name, content, updated_at FROM docs WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC"
+    ).fetchall()
+    return [dict(r) for r in rows]

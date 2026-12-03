@@ -5,7 +5,7 @@ import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { formatDateTime, formatRelative } from '../lib/format'
-import type { DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
+import type { OpenRequest, DocDetail, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
 const LAST_DOC_KEY = 'workroom:last-doc'
@@ -151,7 +151,7 @@ function PreviewDialog({ version, onClose, onRestore }: {
  * 문서 편집기: 서식 있는 글을 쓰고 자동 저장한다. 표 편집과 같은 방식으로
  * '버전 저장'으로 기록을 남기고, 지우면 휴지통으로 간다.
  */
-export function DocsPage({ active }: { active: boolean }) {
+export function DocsPage({ active, openRequest }: { active: boolean; openRequest: OpenRequest | null }) {
   const [docs, setDocs] = useState<DocSummary[]>([])
   const [current, setCurrent] = useState<DocDetail | null>(null)
   const [html, setHtml] = useState('')
@@ -217,6 +217,15 @@ export function DocsPage({ active }: { active: boolean }) {
       })
       .catch(fail)
   }, [active, fail, openDoc])
+
+  // 전체 검색에서 고른 문서를 연다. 처음 열 때의 '마지막 문서 다시 열기'가 덮어쓰지 않게 먼저 표시한다
+  const handledSeq = useRef(0)
+  useEffect(() => {
+    if (!openRequest || openRequest.seq === handledSeq.current) return
+    handledSeq.current = openRequest.seq
+    triedLast.current = true
+    void openDoc(openRequest.id)
+  }, [openRequest, openDoc])
 
   useEffect(() => {
     if (!showHistory || !current) return

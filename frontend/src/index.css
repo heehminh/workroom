@@ -1785,3 +1785,110 @@ button.tag-chip:hover {
     content: none;
   }
 }
+
+/* ---------- 전체 검색 (Ctrl+K) ---------- */
+.search-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.search-button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.search-button kbd {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 11px;
+}
+.dialog.search-dialog {
+  width: min(640px, calc(100vw - 32px));
+  margin-top: 12vh;
+  padding: 0;
+  overflow: hidden;
+}
+.search-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+.search-empty {
+  margin: 0;
+  padding: 16px;
+}
+.search-results {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.search-results li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.search-results li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+.search-kind {
+  flex-shrink: 0;
+  min-width: 44px;
+  text-align: center;
+}
+.badge.kind-file {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.search-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.search-name,
+.search-snippet {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.search-name {
+  font-weight: 500;
+}
+.search-snippet {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.search-results mark {
+  background: light-dark(#fff3a3, #5c4d00);
+  color: inherit;
+  border-radius: 2px;
+}
+.search-where {
+  flex-shrink: 0;
+}
+/* 검색 버튼이 오른쪽으로 밀어 주므로 백업 표시는 바로 옆에 붙인다 */
+.search-button + .backup-indicator {
+  margin-left: 0;
+}

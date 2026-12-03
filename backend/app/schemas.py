@@ -125,6 +125,19 @@ class VaultStats(BaseModel):
     disk_bytes: int
 
 
+# ---------- 전체 검색 ----------
+
+class SearchHit(BaseModel):
+    kind: Literal["file", "doc", "vault"]
+    id: int
+    name: str
+    where: Literal["name", "header", "cell", "body", "note", "tag"]  # 어디서 찾았나
+    snippet: str  # 찾은 곳 앞뒤 글자 (이름에서 찾았으면 빈 문자열)
+    label: str = ""  # 예: "3행 B열"
+    row: int | None = None
+    col: int | None = None
+
+
 # ---------- 휴지통 ----------
 
 class TrashEntry(BaseModel):

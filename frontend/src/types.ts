@@ -159,3 +159,24 @@ export interface DocVersionSummary {
 export interface DocVersionDetail extends DocVersionSummary {
   content: string
 }
+
+/** 전체 검색 결과 (backend/app/schemas.py SearchHit) */
+export interface SearchHit {
+  kind: 'file' | 'doc' | 'vault'
+  id: number
+  name: string
+  where: 'name' | 'header' | 'cell' | 'body' | 'note' | 'tag'
+  snippet: string
+  label: string
+  row: number | null
+  col: number | null
+}
+
+/** 검색 결과를 눌렀을 때 그 화면에 보내는 "이것을 열어라" 요청. seq 가 바뀔 때마다 한 번 처리한다. */
+export interface OpenRequest {
+  kind: SearchHit['kind']
+  id: number
+  /** 표에서 셀·머리글로 찾았으면 표 검색칸에 넣을 검색어 */
+  query: string
+  seq: number
+}

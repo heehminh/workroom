@@ -3,7 +3,7 @@ import { vaultApi, type VaultItemPatch } from '../api/vault'
 import { VaultDetail } from '../components/VaultDetail'
 import { errorMessage, useToast } from '../hooks/useToast'
 import { fileBadge, formatBytes, formatDateTime, formatRelative } from '../lib/format'
-import type { VaultItem, VaultItemDetail, VaultStats, VaultTag, VaultUploadResult, VaultVersion } from '../types'
+import type { OpenRequest, VaultItem, VaultItemDetail, VaultStats, VaultTag, VaultUploadResult, VaultVersion } from '../types'
 
 interface UploadEntry {
   key: number
@@ -14,7 +14,7 @@ interface UploadEntry {
 
 let uploadKey = 0
 
-export function VaultPage({ active }: { active: boolean }) {
+export function VaultPage({ active, openRequest }: { active: boolean; openRequest: OpenRequest | null }) {
   const [items, setItems] = useState<VaultItem[]>([])
   const [stats, setStats] = useState<VaultStats | null>(null)
   const [query, setQuery] = useState('')
@@ -63,6 +63,14 @@ export function VaultPage({ active }: { active: boolean }) {
     },
     [fail],
   )
+
+  // 전체 검색에서 고른 항목의 상세를 연다 (지금 걸어 둔 태그·검색 조건에 안 보이는 항목이어도 id 로 연다)
+  const handledSeq = useRef(0)
+  useEffect(() => {
+    if (!openRequest || openRequest.seq === handledSeq.current) return
+    handledSeq.current = openRequest.seq
+    void openDetail(openRequest.id)
+  }, [openRequest, openDetail])
 
   /** 파일을 하나씩 차례로 올린다. itemId 를 주면 그 항목의 새 버전으로 올린다. */
   const uploadFiles = async (files: File[], itemId?: number) => {

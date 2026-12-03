@@ -238,3 +238,21 @@ def _insert_version(
          len(rows), len(headers), _dump(summary), now()),
     )
     return cur.lastrowid
+
+
+def search_candidates(conn: sqlite3.Connection, query: str) -> list[dict]:
+    """검색용: 이름이나 내용(JSON 문자열)에 검색어가 들어 있을 수 있는 파일. 정확한 위치는 search.py 가 찾는다.
+    JSON 이 따옴표·역슬래시를 바꿔 쓰므로, 그런 글자가 든 검색어는 걸러내지 않고 전부 돌려준다."""
+    sql = "SELECT id, name, headers, rows, updated_at FROM files WHERE deleted_at IS NULL"
+    params: tuple = ()
+    if '"' not in query and "\\" not in query:
+        # 이 갈래의 검색어에는 역슬래시가 없으니 % _ 만 이스케이프하면 된다
+        pattern = "%" + query.replace("%", r"\%").replace("_", r"\_") + "%"
+        sql += r" AND (name LIKE ? ESCAPE '\' OR headers LIKE ? ESCAPE '\' OR rows LIKE ? ESCAPE '\')"
+        params = (pattern, pattern, pattern)
+    rows = conn.execute(sql + " ORDER BY updated_at DESC, id DESC", params).fetchall()
+    return [
+        {"id": r["id"], "name": r["name"], "headers": json.loads(r["headers"]), "rows": json.loads(r["rows"]),
+         "updated_at": r["updated_at"]}
+        for r in rows
+    ]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { api } from '../api/client'
 import { DataGrid } from '../components/DataGrid'
 import { DiffDialog, type DiffRequest } from '../components/DiffDialog'
@@ -11,7 +11,7 @@ import { useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { useTable, type TableAction } from '../hooks/useTable'
 import { planReplace, type ReplaceOptions } from '../lib/replace'
-import type { FileDetail, FileSummary, TableData, VersionDetail, VersionSummary } from '../types'
+import type { FileDetail, FileSummary, OpenRequest, TableData, VersionDetail, VersionSummary } from '../types'
 
 const LAST_FILE_KEY = 'workroom:last-file'
 
@@ -22,7 +22,7 @@ function isTypingOutsideGrid(): boolean {
   return typing && !el.closest('.grid-wrap')
 }
 
-export function CsvEditor({ active }: { active: boolean }) {
+export function CsvEditor({ active, openRequest }: { active: boolean; openRequest: OpenRequest | null }) {
   const [files, setFiles] = useState<FileSummary[]>([])
   const [current, setCurrent] = useState<FileDetail | null>(null)
   const { table, dispatch, canUndo, canRedo } = useTable()
@@ -98,6 +98,20 @@ export function CsvEditor({ active }: { active: boolean }) {
     [autosave, loadFile, fail],
   )
 
+  // 전체 검색에서 고른 파일을 연다. 셀·머리글에서 찾았으면 표 검색칸에 검색어를 넣어 그 행만 보이게
+  const openedByRequest = useRef(false)
+  const handledSeq = useRef(0)
+  useEffect(() => {
+    if (!openRequest || openRequest.seq === handledSeq.current) return
+    handledSeq.current = openRequest.seq
+    openedByRequest.current = true
+    const { id, query: q } = openRequest
+    void (async () => {
+      if (current?.id !== id) await openFile(id)
+      setQuery(q)
+    })()
+  }, [openRequest, current, openFile])
+
   // 휴지통 탭에서 복원했을 수 있으니, 이 화면으로 돌아올 때 파일 목록을 다시 읽는다
   useEffect(() => {
     if (active) refreshFiles()
@@ -116,7 +130,8 @@ export function CsvEditor({ active }: { active: boolean }) {
           /* 무시 */
         }
         const target = list.find((f) => f.id === lastId) ?? list[0]
-        if (target) return loadFile(target.id)
+        // 그사이 검색 결과로 다른 파일을 열었으면 덮어쓰지 않는다
+        if (target && !openedByRequest.current) return loadFile(target.id)
       })
       .catch(fail)
     // eslint-disable-next-line react-hooks/exhaustive-deps
