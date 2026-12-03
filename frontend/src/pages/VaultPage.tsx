@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { vaultApi, type VaultItemPatch } from '../api/vault'
 import { VaultDetail } from '../components/VaultDetail'
+
+// pdf.js 는 크니까 PDF 를 열 때만 받는다
+const PdfViewer = lazy(() => import('../components/PdfViewer'))
 import { errorMessage, useToast } from '../hooks/useToast'
 import { fileBadge, formatBytes, formatDateTime, formatRelative } from '../lib/format'
 import type { OpenRequest, VaultItem, VaultItemDetail, VaultStats, VaultTag, VaultUploadResult, VaultVersion } from '../types'
@@ -22,6 +25,7 @@ export function VaultPage({ active, openRequest }: { active: boolean; openReques
   /** 목록을 이 태그로 거른다 ('' = 전체) */
   const [tag, setTag] = useState('')
   const [detail, setDetail] = useState<VaultItemDetail | null>(null)
+  const [pdfVersion, setPdfVersion] = useState<VaultVersion | null>(null)
   const [uploads, setUploads] = useState<UploadEntry[]>([])
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -69,6 +73,7 @@ export function VaultPage({ active, openRequest }: { active: boolean; openReques
   useEffect(() => {
     if (!openRequest || openRequest.seq === handledSeq.current) return
     handledSeq.current = openRequest.seq
+    setPdfVersion(null)
     void openDetail(openRequest.id)
   }, [openRequest, openDetail])
 
@@ -328,8 +333,24 @@ export function VaultPage({ active, openRequest }: { active: boolean; openReques
           onUploadVersion={(file) => void uploadFiles([file], detail.id)}
           onDelete={removeItem}
           onDeleteVersion={removeVersion}
+          onOpenPdf={setPdfVersion}
           onClose={() => setDetail(null)}
         />
+      )}
+
+      {detail && pdfVersion && (
+        <Suspense fallback={<div className="pdf-viewer pdf-loading muted">PDF 보기를 불러오는 중…</div>}>
+          <PdfViewer
+            key={pdfVersion.id}
+            itemName={detail.name}
+            version={pdfVersion}
+            versions={detail.versions}
+            onClose={() => {
+              setPdfVersion(null)
+              void openDetail(detail.id) // 메모 수 새로 고침
+            }}
+          />
+        </Suspense>
       )}
 
       {dragging && (

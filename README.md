@@ -84,6 +84,14 @@
   - 파일 하나에 태그 여러 개 가능 (대소문자 구분 없음, 예: `계약` `2026` `세금`)
   - 목록 위 태그 줄이나 목록의 태그를 누르면 그 태그가 붙은 파일만 보임
   - 태그로 거른 상태에서 새 파일을 올리면 그 태그가 자동으로 붙음
+- **PDF 에 메모지 붙이기**: PDF 항목의 상세 패널에서 `열기 · 메모` (이전 버전은 버전 목록의 `메모` 버튼)
+  - 앱 안에서 페이지를 이어서 보여 줌 (pdf.js). 확대·축소, 가운데 % 를 누르면 너비에 맞춤
+  - `+ 메모` 를 누르고 페이지를 클릭하거나, 페이지를 두 번 클릭하면 그 자리에 메모지가 붙음 → 바로 쓰기 (자동 저장)
+  - 메모지 머리를 끌어 옮기기, 색 5가지, 접기(작은 아이콘으로), 삭제. 오른쪽 목록에서 누르면 그 메모로 이동
+  - 위치는 PDF 좌표로 저장해서 확대하거나 페이지가 돌아가 있어도 같은 자리
+  - **원본 PDF 는 바뀌지 않는다.** 메모는 DB 에 버전마다 따로 저장 (새 버전을 올리면 `메모 가져오기 ▾` 로 이전 버전 메모를 복사)
+  - `다운로드 ▾ → 메모 포함 PDF`: 메모를 PDF 스티커 메모(주석)로 넣은 사본. Acrobat·Edge 등에서 메모 아이콘으로 보임
+  - 한글 PDF 를 그리기 위한 글꼴 정보(cmaps)·스캔 이미지 해독기(wasm)는 빌드할 때 `dist/pdfjs/` 로 복사됨 (`vite.config.ts`)
 
 ## 휴지통
 
@@ -100,6 +108,7 @@
 | 프론트엔드 | React 19 + TypeScript + Vite |
 | 백엔드 | Python FastAPI |
 | 저장소 | SQLite (`backend/data/workroom.db`) |
+| 문서·표 변환 | mammoth, python-docx, python-hwpx, openpyxl, pypdf / 화면의 PDF 표시는 pdf.js |
 
 ## 실행
 
@@ -211,11 +220,12 @@ backend/
     docx_io.py       Word 가져오기(mammoth) / 내보내기(python-docx, 편집기 HTML → docx)
     hwpx_io.py       한/글 가져오기·내보내기 (python-hwpx). _hwpx_skeleton.py 는 빈 문서 틀 사본
     search.py        전체 검색 (표 셀·머리글, 문서 본문 글자, 보관함; 찾은 곳 앞뒤 글자 잘라 보여 주기)
-    vault_repo.py    보관함 SQL (항목/버전/태그, 안 쓰는 파일 찾기, 미리보기 허용 형식)
+    vault_repo.py    보관함 SQL (항목/버전/태그, PDF 메모지, 안 쓰는 파일 찾기, 미리보기 허용 형식)
+    pdf_notes.py     PDF 페이지 수, 메모를 주석으로 넣은 사본 만들기 (pypdf)
     schemas.py       API 요청/응답 모델 (Pydantic)
     trash.py         휴지통 (목록 합치기, 복원, 완전 삭제, 기간 지난 것 정리)
     backup.py        자동 백업 (DB 스냅샷 zip, 보관함 파일 복사, 오래된 것 정리, 1시간마다 확인)
-    routers/         /api/files, /api/versions, /api/docs, /api/doc-versions, /api/vault, /api/trash, /api/search 엔드포인트
+    routers/         /api/files, /api/versions, /api/docs, /api/doc-versions, /api/vault, /api/trash, /api/search 엔드포인트 (pdf_notes.py = /api/vault 의 메모지)
   run_server.py      백그라운드 실행 (자동 실행용, 로그는 data/server.log)
   tests/             pytest
 frontend/
@@ -293,6 +303,10 @@ frontend/
 | DELETE | `/api/vault/versions/{id}` | 버전 하나 삭제 (마지막 버전은 409) |
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
 | GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 (용량은 휴지통 포함) |
+| GET / POST | `/api/vault/versions/{id}/notes` | PDF 메모지 목록 / 붙이기 `{page, x, y, text?, color?}` (x, y = PDF 좌표 pt) |
+| PATCH / DELETE | `/api/vault/notes/{id}` | 메모 고치기 `{text?, x?, y?, page?, color?, collapsed?}` / 지우기 |
+| POST | `/api/vault/versions/{id}/notes/copy?source=` | 같은 항목의 다른 버전 메모 복사 (페이지 수가 줄었으면 마지막 페이지로) |
+| GET | `/api/vault/versions/{id}/annotated` | 메모를 주석으로 넣은 PDF 다운로드 (원본은 그대로) |
 | GET | `/api/trash` | 휴지통 목록 `[{kind: file\|doc\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |
 | POST | `/api/trash/{kind}/{id}/restore` | 복원 → `{name}` |
 | DELETE | `/api/trash/{kind}/{id}` | 완전 삭제 (휴지통에 있는 것만) |

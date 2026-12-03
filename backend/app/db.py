@@ -114,6 +114,22 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_doc_versions_doc ON doc_versions(doc_id, version_no DESC);
     """,
+    # 7: PDF 위에 붙이는 메모지 (버전마다, 좌표는 PDF 좌표계 pt — 왼쪽 아래가 원점)
+    """
+    CREATE TABLE vault_notes (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        version_id  INTEGER NOT NULL REFERENCES vault_versions(id) ON DELETE CASCADE,
+        page        INTEGER NOT NULL,              -- 1부터
+        x           REAL    NOT NULL,              -- 메모지 왼쪽 위 모서리
+        y           REAL    NOT NULL,
+        text        TEXT    NOT NULL DEFAULT '',
+        color       TEXT    NOT NULL DEFAULT 'yellow',
+        collapsed   INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT    NOT NULL,
+        updated_at  TEXT    NOT NULL
+    );
+    CREATE INDEX idx_vault_notes_version ON vault_notes(version_id, page);
+    """,
 ]
 
 

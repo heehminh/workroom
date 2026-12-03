@@ -10,7 +10,8 @@ PREVIEWABLE_TYPES = frozenset({
     "text/plain",
 })
 
-_VERSION_COLUMNS = "id, item_id, version_no, original_name, content_type, size, sha256, created_at"
+_VERSION_COLUMNS = """id, item_id, version_no, original_name, content_type, size, sha256, created_at,
+    (SELECT COUNT(*) FROM vault_notes n WHERE n.version_id = vault_versions.id) AS note_count"""
 
 
 def _version(row: sqlite3.Row | None) -> dict | None:
@@ -252,3 +253,88 @@ def stats(conn: sqlite3.Connection) -> dict:
 
 def sha_in_use(conn: sqlite3.Connection, sha256: str) -> bool:
     return conn.execute("SELECT 1 FROM vault_versions WHERE sha256 = ? LIMIT 1", (sha256,)).fetchone() is not None
+
+
+# ---------- PDF 메모지 ----------
+
+_NOTE_COLUMNS = "n.id, n.version_id, n.page, n.x, n.y, n.text, n.color, n.collapsed, n.created_at, n.updated_at"
+# 휴지통에 있는 항목의 메모는 보이지 않게
+_LIVE_NOTE = """n.version_id IN (SELECT v.id FROM vault_versions v
+                 JOIN vault_items i ON i.id = v.item_id WHERE i.deleted_at IS NULL)"""
+
+
+def _note(row: sqlite3.Row | None) -> dict | None:
+    if row is None:
+        return None
+    d = dict(row)
+    d["collapsed"] = bool(d["collapsed"])
+    return d
+
+
+def list_notes(conn: sqlite3.Connection, version_id: int) -> list[dict]:
+    rows = conn.execute(
+        f"SELECT {_NOTE_COLUMNS} FROM vault_notes n WHERE n.version_id = ? AND {_LIVE_NOTE}"
+        " ORDER BY n.page, n.y DESC, n.x, n.id",
+        (version_id,),
+    ).fetchall()
+    return [_note(r) for r in rows]
+
+
+def get_note(conn: sqlite3.Connection, note_id: int) -> dict | None:
+    return _note(conn.execute(
+        f"SELECT {_NOTE_COLUMNS} FROM vault_notes n WHERE n.id = ? AND {_LIVE_NOTE}", (note_id,)
+    ).fetchone())
+
+
+def create_note(
+    conn: sqlite3.Connection, version_id: int, *, page: int, x: float, y: float, text: str = "", color: str = "yellow",
+) -> int:
+    ts = now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO vault_notes (version_id, page, x, y, text, color, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (version_id, page, x, y, text, color, ts, ts),
+        )
+    return cur.lastrowid
+
+
+_NOTE_FIELDS = ("page", "x", "y", "text", "color", "collapsed")
+
+
+def update_note(conn: sqlite3.Connection, note_id: int, changes: dict) -> bool:
+    fields = {k: v for k, v in changes.items() if k in _NOTE_FIELDS and v is not None}
+    if get_note(conn, note_id) is None:
+        return False
+    if not fields:
+        return True
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    with conn:
+        conn.execute(
+            f"UPDATE vault_notes SET {sets}, updated_at = ? WHERE id = ?",
+            (*(int(v) if isinstance(v, bool) else v for v in fields.values()), now(), note_id),
+        )
+    return True
+
+
+def delete_note(conn: sqlite3.Connection, note_id: int) -> bool:
+    if get_note(conn, note_id) is None:
+        return False
+    with conn:
+        conn.execute("DELETE FROM vault_notes WHERE id = ?", (note_id,))
+    return True
+
+
+def copy_notes(conn: sqlite3.Connection, from_version: int, to_version: int, page_count: int) -> int:
+    """다른 버전의 메모를 복사한다. 페이지 수가 줄었으면 마지막 페이지에 붙인다."""
+    notes = list_notes(conn, from_version)
+    ts = now()
+    with conn:
+        for n in notes:
+            conn.execute(
+                """INSERT INTO vault_notes (version_id, page, x, y, text, color, collapsed, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (to_version, min(n["page"], page_count), n["x"], n["y"], n["text"], n["color"],
+                 int(n["collapsed"]), ts, ts),
+            )
+    return len(notes)

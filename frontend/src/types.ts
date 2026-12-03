@@ -63,6 +63,8 @@ export interface VaultVersion {
   /** 브라우저에서 바로 볼 수 있는 형식 (PDF, 이미지, 텍스트) */
   previewable: boolean
   created_at: string
+  /** PDF 메모지 수 */
+  note_count: number
 }
 
 export interface VaultItem {
@@ -186,4 +188,22 @@ export interface SheetInfo {
   name: string
   rows: number
   cols: number
+}
+
+// ---------- PDF 메모지 ----------
+
+export type NoteColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple'
+
+/** x, y: 메모지 왼쪽 위 모서리, PDF 좌표계(pt, 왼쪽 아래 원점, 페이지 회전 전) */
+export interface PdfNote {
+  id: number
+  version_id: number
+  page: number
+  x: number
+  y: number
+  text: string
+  color: NoteColor
+  collapsed: boolean
+  created_at: string
+  updated_at: string
 }

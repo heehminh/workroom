@@ -90,6 +90,7 @@ class VaultVersion(BaseModel):
     sha256: str
     previewable: bool  # 브라우저에서 바로 볼 수 있는 형식인지 (PDF, 이미지, 텍스트)
     created_at: str
+    note_count: int = 0  # PDF 메모지 수
 
 
 class VaultItem(BaseModel):
@@ -220,3 +221,39 @@ class DocVersionSummary(BaseModel):
 
 class DocVersionDetail(DocVersionSummary):
     content: str
+
+
+# ---------- PDF 메모지 ----------
+
+NoteColor = Literal["yellow", "green", "blue", "pink", "purple"]
+_COORD = 100_000  # PDF 좌표 (pt) 범위 제한
+
+
+class PdfNote(BaseModel):
+    id: int
+    version_id: int
+    page: int
+    x: float
+    y: float
+    text: str
+    color: NoteColor
+    collapsed: bool
+    created_at: str
+    updated_at: str
+
+
+class PdfNoteCreate(BaseModel):
+    page: int = Field(ge=1, le=100_000)
+    x: float = Field(ge=-_COORD, le=_COORD)
+    y: float = Field(ge=-_COORD, le=_COORD)
+    text: str = Field(default="", max_length=5000)
+    color: NoteColor = "yellow"
+
+
+class PdfNoteUpdate(BaseModel):
+    page: int | None = Field(default=None, ge=1, le=100_000)
+    x: float | None = Field(default=None, ge=-_COORD, le=_COORD)
+    y: float | None = Field(default=None, ge=-_COORD, le=_COORD)
+    text: str | None = Field(default=None, max_length=5000)
+    color: NoteColor | None = None
+    collapsed: bool | None = None

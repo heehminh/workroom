@@ -11,11 +11,16 @@ interface Props {
   onUploadVersion: (file: File) => void
   onDelete: () => void
   onDeleteVersion: (v: VaultVersion) => void
+  /** PDF 를 열어 메모지를 붙인다 */
+  onOpenPdf: (v: VaultVersion) => void
   onClose: () => void
 }
 
+const isPdf = (v: VaultVersion) => v.content_type === 'application/pdf'
+const noteLabel = (v: VaultVersion) => (v.note_count ? `메모 ${v.note_count}` : '메모')
+
 /** 오른쪽 상세 패널: 미리보기, 이름·메모 편집, 버전 목록 */
-export function VaultDetail({ detail, allTags, onUpdate, onUploadVersion, onDelete, onDeleteVersion, onClose }: Props) {
+export function VaultDetail({ detail, allTags, onUpdate, onUploadVersion, onDelete, onDeleteVersion, onOpenPdf, onClose }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
   const latest = detail.latest
 
@@ -39,8 +44,13 @@ export function VaultDetail({ detail, allTags, onUpdate, onUploadVersion, onDele
       {latest && <Preview version={latest} />}
 
       <div className="vault-detail-actions">
+        {latest && isPdf(latest) && (
+          <button className="btn primary" onClick={() => onOpenPdf(latest)} title="앱 안에서 열고 메모지를 붙입니다">
+            열기 · 메모{latest.note_count ? ` ${latest.note_count}` : ''}
+          </button>
+        )}
         {latest && (
-          <a className="btn primary" href={vaultApi.downloadUrl(latest.id)} download>
+          <a className={`btn ${isPdf(latest) ? '' : 'primary'}`} href={vaultApi.downloadUrl(latest.id)} download>
             다운로드
           </a>
         )}
@@ -99,6 +109,11 @@ export function VaultDetail({ detail, allTags, onUpdate, onUploadVersion, onDele
               {v.original_name} · {formatBytes(v.size)}
             </p>
             <div className="version-actions">
+              {isPdf(v) && (
+                <button className="btn small" onClick={() => onOpenPdf(v)} title="이 버전을 열고 메모지를 붙입니다">
+                  {noteLabel(v)}
+                </button>
+              )}
               <a className="btn small" href={vaultApi.downloadUrl(v.id)} download>
                 다운로드
               </a>
