@@ -1713,3 +1713,75 @@ button.tag-chip:hover {
 .menu-list button:hover {
   background: var(--surface-2);
 }
+
+/* ---------- 문서 인쇄 / PDF (DocsPage 가 인쇄하는 동안 html[data-print=doc] 을 붙인다) ---------- */
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+}
+.menu-list hr {
+  margin: 4px 2px;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+@media print {
+  /* 다크 모드여도 종이에는 밝은 색으로 */
+  :root[data-print='doc'] {
+    color-scheme: light;
+    background: #fff;
+  }
+  :root[data-print='doc'] body {
+    background: #fff;
+  }
+  :root[data-print='doc'] .shell,
+  :root[data-print='doc'] .docs,
+  :root[data-print='doc'] .docs .main,
+  :root[data-print='doc'] .doc-editor,
+  :root[data-print='doc'] .doc-scroll {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+    background: none;
+  }
+  :root[data-print='doc'] .topnav,
+  :root[data-print='doc'] .shell > :not(.docs),
+  :root[data-print='doc'] .docs > :not(.main),
+  :root[data-print='doc'] .docs .main > :not(.doc-editor),
+  :root[data-print='doc'] .format-bar,
+  :root[data-print='doc'] .doc-footer,
+  :root[data-print='doc'] .toast,
+  :root[data-print='doc'] .drop-overlay,
+  :root[data-print='doc'] .doc-content .column-resize-handle {
+    display: none !important;
+  }
+  :root[data-print='doc'] .doc-page {
+    max-width: none;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  :root[data-print='doc'] .doc-content {
+    min-height: 0;
+    padding: 0;
+    font-size: 11pt;
+    color: #000;
+  }
+  :root[data-print='doc'] .doc-content :is(h1, h2, h3) {
+    break-after: avoid;
+  }
+  :root[data-print='doc'] .doc-content :is(tr, img, pre, blockquote) {
+    break-inside: avoid;
+  }
+  :root[data-print='doc'] .doc-content :is(mark, th, code, pre) {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root[data-print='doc'] .doc-content .selectedCell::after,
+  :root[data-print='doc'] .doc-content p.is-editor-empty:first-child::before {
+    content: none;
+  }
+}

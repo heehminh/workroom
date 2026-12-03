@@ -54,7 +54,7 @@ function TitleInput({ name, onRename }: { name: string; onRename: (name: string)
 }
 
 /** 다운로드 형식 고르기 (Word / 한글). 바깥을 누르거나 Esc 로 닫힌다. */
-function DownloadMenu({ onPick }: { onPick: (f: ExportFormat) => void }) {
+function DownloadMenu({ onPick, onPrint }: { onPick: (f: ExportFormat) => void; onPrint: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -89,6 +89,17 @@ function DownloadMenu({ onPick }: { onPick: (f: ExportFormat) => void }) {
               {f.label}
             </button>
           ))}
+          <hr />
+          <button
+            role="menuitem"
+            title="인쇄 창에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다"
+            onClick={() => {
+              setOpen(false)
+              onPrint()
+            }}
+          >
+            PDF / 인쇄 <span className="muted small">Ctrl+P</span>
+          </button>
         </div>
       )}
     </div>
@@ -345,6 +356,33 @@ export function DocsPage({ active }: { active: boolean }) {
     }
   }
 
+  // 인쇄 (메뉴의 'PDF / 인쇄' 또는 Ctrl+P): 이 화면이 보일 때만 문서 본문만 찍히게 한다.
+  //   html[data-print=doc] 이 붙어 있는 동안 index.css 의 @media print 규칙이 나머지 화면을 숨긴다.
+  //   PDF 로 저장할 때 기본 파일 이름이 되도록 창 제목을 잠시 문서 이름으로 바꾼다.
+  useEffect(() => {
+    if (!active || !current) return
+    const root = document.documentElement
+    let savedTitle = document.title
+    const before = () => {
+      if (root.dataset.print) return // 이미 인쇄 중 (beforeprint 가 두 번 올 때가 있다)
+      savedTitle = document.title
+      root.dataset.print = 'doc'
+      document.title = current.name
+    }
+    const after = () => {
+      if (!root.dataset.print) return
+      delete root.dataset.print
+      document.title = savedTitle
+    }
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+      after()
+    }
+  }, [active, current])
+
   // Ctrl+S: 버전 저장 (이 화면이 보일 때만)
   useEffect(() => {
     if (!active) return
@@ -444,7 +482,7 @@ export function DocsPage({ active }: { active: boolean }) {
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
-                <DownloadMenu onPick={(f) => void download(f)} />
+                <DownloadMenu onPick={(f) => void download(f)} onPrint={() => window.print()} />
                 <button className="btn primary" onClick={() => setSaveOpen(true)} title="Ctrl+S">
                   버전 저장
                 </button>
