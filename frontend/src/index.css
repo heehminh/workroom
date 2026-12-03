@@ -273,6 +273,8 @@ a.btn {
   border: none;
   border-radius: 6px;
   background: transparent;
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 .brand:hover {

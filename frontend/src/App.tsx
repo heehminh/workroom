@@ -10,6 +10,13 @@ const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m
 
 type Tab = 'csv' | 'docs' | 'vault' | 'trash'
 
+const TABS: { id: Tab; label: string; href: string }[] = [
+  { id: 'csv', label: '표 편집', href: '#/' },
+  { id: 'docs', label: '문서', href: '#/docs' },
+  { id: 'vault', label: '파일 보관함', href: '#/vault' },
+  { id: 'trash', label: '휴지통', href: '#/trash' },
+]
+
 const THEMES: { id: Theme; label: string; title: string }[] = [
   { id: 'system', label: '자동', title: '윈도우 설정을 따름' },
   { id: 'light', label: '라이트', title: '항상 밝은 화면' },
@@ -38,23 +45,28 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="topnav">
-        {/* 누르면 지금 화면을 새로 고침 (저장 안 된 편집이 있으면 브라우저가 먼저 물어본다) */}
-        <button type="button" className="brand" title="새로 고침" onClick={() => window.location.reload()}>
+        <a className="brand" href="#/" title="처음 화면(표 편집)으로">
           내 작업실
-        </button>
+        </a>
         <div className="tabs" role="tablist">
-          <a className="tab" role="tab" aria-selected={tab === 'csv'} href="#/">
-            표 편집
-          </a>
-          <a className="tab" role="tab" aria-selected={tab === 'docs'} href="#/docs">
-            문서
-          </a>
-          <a className="tab" role="tab" aria-selected={tab === 'vault'} href="#/vault">
-            파일 보관함
-          </a>
-          <a className="tab" role="tab" aria-selected={tab === 'trash'} href="#/trash">
-            휴지통
-          </a>
+          {TABS.map((t) => (
+            <a
+              key={t.id}
+              className="tab"
+              role="tab"
+              aria-selected={tab === t.id}
+              href={t.href}
+              title={tab === t.id ? '새로 고침' : undefined}
+              onClick={(e) => {
+                // 지금 보고 있는 탭을 다시 누르면 새로 고침 (저장 안 된 편집이 있으면 브라우저가 먼저 물어본다)
+                if (tab !== t.id) return
+                e.preventDefault()
+                window.location.reload()
+              }}
+            >
+              {t.label}
+            </a>
+          ))}
         </div>
         <BackupIndicator />
         <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
