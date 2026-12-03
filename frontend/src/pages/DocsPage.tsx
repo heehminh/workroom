@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
+import { DocSide } from '../components/DocSide'
 import { DocTree, type DocPlace } from '../components/DocTree'
 import { DownloadMenu } from '../components/DownloadMenu'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
@@ -11,6 +12,7 @@ import type { OpenRequest, DocDetail, DocFolder, DocSummary, DocVersionDetail, D
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
 const LAST_DOC_KEY = 'workroom:last-doc'
+const SPLIT_KEY = 'workroom:split-doc'
 const FORMATS: { id: ExportFormat; label: string }[] = [
   { id: 'docx', label: 'Word (.docx)' },
   { id: 'hwpx', label: '한글 (.hwpx)' },
@@ -24,6 +26,22 @@ function readLastDoc(): number | null {
     return Number.isInteger(v) && v > 0 ? v : null
   } catch {
     return null
+  }
+}
+function readSplit(): number | null {
+  try {
+    const v = Number(localStorage.getItem(SPLIT_KEY))
+    return Number.isInteger(v) && v > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+function writeSplit(id: number | null) {
+  try {
+    if (id === null) localStorage.removeItem(SPLIT_KEY)
+    else localStorage.setItem(SPLIT_KEY, String(id))
+  } catch {
+    /* 무시 */
   }
 }
 function writeLastDoc(id: number | null) {
@@ -105,6 +123,10 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
   const [docs, setDocs] = useState<DocSummary[]>([])
   const [folders, setFolders] = useState<DocFolder[]>([])
   const [current, setCurrent] = useState<DocDetail | null>(null)
+  const currentRef = useRef<DocDetail | null>(null)
+  useEffect(() => {
+    currentRef.current = current
+  }, [current])
   const [html, setHtml] = useState('')
   /** 불러올 때마다 올려서 편집기를 새로 만든다 (실행 취소 기록도 함께 초기화) */
   const [loadSeq, setLoadSeq] = useState(0)
@@ -115,6 +137,15 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
   const [saveOpen, setSaveOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const [dragging, setDragging] = useState(false)
+  /** 나란히 보기: 오른쪽에 띄운 문서 (null = 닫힘). 이 브라우저에 기억해서 다시 열면 그대로 */
+  const [splitId, setSplitIdState] = useState<number | null>(readSplit)
+  const [sideDoc, setSideDoc] = useState<DocDetail | null>(null)
+  const splitRef = useRef(splitId)
+  const setSplitId = useCallback((id: number | null) => {
+    splitRef.current = id
+    setSplitIdState(id)
+    writeSplit(id)
+  }, [])
   const importInput = useRef<HTMLInputElement>(null)
   const triedLast = useRef(false)
   const { notify, fail, toastElement } = useToast()
@@ -148,12 +179,16 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
         return
       }
       try {
-        load(await docsApi.get(id))
+        const doc = await docsApi.get(id)
+        // 오른쪽에 보던 문서를 왼쪽에서 열면 자리를 바꾼다 (저장이 끝난 뒤라 오른쪽에 최신 내용이 보인다)
+        const prev = currentRef.current
+        if (id === splitRef.current) setSplitId(prev && prev.id !== id ? prev.id : null)
+        load(doc)
       } catch (e) {
         fail(e)
       }
     },
-    [autosave, load, fail],
+    [autosave, load, fail, setSplitId],
   )
 
   // 화면이 보일 때마다 목록을 새로 읽는다. 처음에는 마지막으로 연 문서를 다시 연다.
@@ -181,6 +216,29 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
     triedLast.current = true
     void openDoc(openRequest.id)
   }, [openRequest, openDoc])
+
+  // 오른쪽 문서 불러오기 (없어졌으면 닫는다)
+  useEffect(() => {
+    if (splitId === null) return
+    let alive = true
+    docsApi
+      .get(splitId)
+      .then((d) => alive && setSideDoc(d))
+      .catch(() => alive && setSplitId(null))
+    return () => {
+      alive = false
+      setSideDoc(null)
+    }
+  }, [splitId, setSplitId])
+
+  const toggleSplit = () => {
+    if (splitId !== null) return setSplitId(null)
+    const others = docs.filter((d) => d.id !== current?.id)
+    const remembered = others.find((d) => d.id === readSplit())
+    const pick = remembered ?? others[0]
+    if (!pick) return notify('옆에 띄울 다른 문서가 없습니다.', 'error')
+    setSplitId(pick.id)
+  }
 
   useEffect(() => {
     if (!showHistory || !current) return
@@ -262,6 +320,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
         autosave.reset()
       }
       await docsApi.remove(d.id)
+      if (splitId === d.id) setSplitId(null)
       if (current?.id === d.id) {
         setCurrent(null)
         setHtml('')
@@ -427,7 +486,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
 
   return (
     <div
-      className={`app docs ${showHistory && current ? 'with-history' : ''}`}
+      className={`app docs ${showHistory && current ? 'with-history' : ''} ${splitId !== null && current ? 'with-split' : ''}`}
       hidden={!active}
       // 창 어디든 .docx·.hwpx·.hwp 를 끌어다 놓으면 가져오기
       onDragOver={(e) => {
@@ -477,6 +536,11 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
           onDeleteFolder={(f) => void deleteFolder(f)}
           onNewDocIn={(folderId) => void createDoc(folderId)}
           onLayout={(folderIds, places) => void saveLayout(folderIds, places)}
+          extraDocItems={(d) =>
+            current && d.id !== current.id && d.id !== splitId
+              ? [{ label: '옆에 열기 (나란히 보기)', onClick: () => setSplitId(d.id) }]
+              : []
+          }
         />
       </aside>
 
@@ -497,6 +561,14 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
                 {STATUS_TEXT[autosave.status]}
               </span>
               <div className="toolbar-actions">
+                <button
+                  className="btn"
+                  onClick={toggleSplit}
+                  aria-pressed={splitId !== null}
+                  title="다른 문서를 오른쪽에 띄워 나란히 봅니다"
+                >
+                  나란히 보기
+                </button>
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
@@ -540,6 +612,17 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
           </div>
         )}
       </main>
+
+      {splitId !== null && current && (
+        <DocSide
+          doc={sideDoc && sideDoc.id === splitId ? sideDoc : null}
+          choices={docs.filter((d) => d.id !== current.id)}
+          folders={folders}
+          onPick={setSplitId}
+          onSwap={() => void openDoc(splitId)}
+          onClose={() => setSplitId(null)}
+        />
+      )}
 
       {showHistory && current && (
         <aside className="history">

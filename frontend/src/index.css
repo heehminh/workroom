@@ -2277,3 +2277,69 @@ button.tag-chip:hover {
 .doc-folder-head[draggable='true'] {
   cursor: grab;
 }
+
+/* ---------- 나란히 보기 (문서 두 개) ---------- */
+.app.with-split {
+  grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr);
+}
+.app.with-split.with-history {
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr) 300px;
+}
+.doc-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 2px solid var(--border-strong);
+}
+.doc-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 52px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.doc-side-head select {
+  min-width: 0;
+  max-width: 45%;
+}
+.doc-side-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.doc-side-scroll {
+  cursor: default;
+}
+.doc-side .doc-page.preview {
+  min-height: 100%;
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+.doc-side .doc-page.preview .doc-content {
+  padding: 40px 44px;
+}
+/* 나란히 보기에서는 왼쪽 편집 종이도 칸에 맞게 */
+.app.with-split .doc-content {
+  padding: 40px 44px;
+}
+@media (max-width: 1100px) {
+  .app.with-split,
+  .app.with-split.with-history {
+    grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .doc-side {
+    display: none;
+  }
+}
+@media print {
+  .doc-side {
+    display: none !important;
+  }
+}
