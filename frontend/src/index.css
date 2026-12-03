@@ -373,7 +373,8 @@ a.btn {
   background: var(--surface);
 }
 .status {
-  flex: 1;
+  /* 자리가 모자라면 이름·검색 칸과 함께 줄어든다 (basis 0 이면 상태가 먼저 사라짐) */
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1891,4 +1892,39 @@ button.tag-chip:hover {
 /* 검색 버튼이 오른쪽으로 밀어 주므로 백업 표시는 바로 옆에 붙인다 */
 .search-button + .backup-indicator {
   margin-left: 0;
+}
+
+/* ---------- 엑셀 시트 고르기 ---------- */
+.sheet-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.sheet-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-list button:hover,
+.sheet-list button:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.sheet-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

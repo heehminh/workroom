@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { api } from '../api/client'
+import { api, isExcel, type TableFormat } from '../api/client'
 import { DataGrid } from '../components/DataGrid'
 import { DiffDialog, type DiffRequest } from '../components/DiffDialog'
 import { HistoryPanel } from '../components/HistoryPanel'
 import { ReplaceDialog } from '../components/ReplaceDialog'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
+import { SheetPickerDialog } from '../components/SheetPickerDialog'
 import { Sidebar } from '../components/Sidebar'
 import { Toolbar } from '../components/Toolbar'
 import { useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { useTable, type TableAction } from '../hooks/useTable'
 import { planReplace, type ReplaceOptions } from '../lib/replace'
-import type { FileDetail, FileSummary, OpenRequest, TableData, VersionDetail, VersionSummary } from '../types'
+import type { FileDetail, FileSummary, OpenRequest, SheetInfo, TableData, VersionDetail, VersionSummary } from '../types'
 
 const LAST_FILE_KEY = 'workroom:last-file'
 
@@ -137,14 +138,25 @@ export function CsvEditor({ active, openRequest }: { active: boolean; openReques
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const upload = async (file: File) => {
+  // 시트가 여러 개인 엑셀 파일: 고를 때까지 들고 있는다
+  const [sheetPick, setSheetPick] = useState<{ file: File; fileName: string; sheets: SheetInfo[] } | null>(null)
+
+  const upload = async (file: File, sheet?: string) => {
     setUploading(true)
     try {
       await autosave.flush().catch(() => {})
-      const created = await api.uploadFile(file)
+      if (sheet === undefined && isExcel(file.name)) {
+        const sheets = await api.listSheets(file)
+        if (sheets.length > 1) {
+          setSheetPick({ file, fileName: file.name, sheets })
+          return
+        }
+      }
+      const created = await api.uploadFile(file, sheet)
       refreshFiles()
       await loadFile(created.id)
-      notify(`'${created.name}' 업로드 완료 (${created.row_count.toLocaleString()}행, ${created.encoding})`)
+      const kind = created.encoding === 'xlsx' ? '엑셀' : created.encoding
+      notify(`'${created.name}' 업로드 완료 (${created.row_count.toLocaleString()}행, ${kind})`)
     } catch (e) {
       fail(e)
     } finally {
@@ -255,12 +267,12 @@ export function CsvEditor({ active, openRequest }: { active: boolean; openReques
     }
   }
 
-  const download = async () => {
+  const download = async (format: TableFormat) => {
     if (!current) return
     try {
       await autosave.flush()
       const a = document.createElement('a')
-      a.href = api.fileExportUrl(current.id)
+      a.href = api.fileExportUrl(current.id, format)
       a.download = ''
       a.click()
     } catch (e) {
@@ -297,7 +309,7 @@ export function CsvEditor({ active, openRequest }: { active: boolean; openReques
     return plan.occurrences
   }
 
-  // 창 어디든 CSV 파일을 끌어다 놓으면 업로드
+  // 창 어디든 CSV·엑셀 파일을 끌어다 놓으면 업로드
   const dragProps = {
     onDragOver: (e: DragEvent) => {
       if (!e.dataTransfer.types.includes('Files')) return
@@ -368,11 +380,13 @@ export function CsvEditor({ active, openRequest }: { active: boolean; openReques
         ) : (
           <div className="empty">
             <div className="empty-box">
-              <h1>CSV 파일을 올려 주세요</h1>
+              <h1>CSV·엑셀 파일을 올려 주세요</h1>
               <p className="muted">
-                파일을 이 창에 끌어다 놓거나 왼쪽의 <strong>CSV 업로드</strong> 버튼을 누르세요.
+                파일을 이 창에 끌어다 놓거나 왼쪽의 <strong>CSV·엑셀 업로드</strong> 버튼을 누르세요.
                 <br />
-                UTF-8 / EUC-KR(엑셀) 인코딩과 쉼표·세미콜론·탭 구분자를 자동으로 인식합니다.
+                CSV 는 UTF-8 / EUC-KR 인코딩과 쉼표·세미콜론·탭 구분자를 자동으로 인식합니다.
+                <br />
+                엑셀(.xlsx)은 시트가 여러 개면 하나를 골라 가져옵니다.
               </p>
             </div>
           </div>
@@ -392,6 +406,15 @@ export function CsvEditor({ active, openRequest }: { active: boolean; openReques
 
       <DiffDialog request={diff} onClose={() => setDiff(null)} />
 
+      <SheetPickerDialog
+        pick={sheetPick}
+        onClose={() => setSheetPick(null)}
+        onPick={(name) => {
+          const file = sheetPick?.file
+          setSheetPick(null)
+          if (file) void upload(file, name)
+        }}
+      />
       <SaveVersionDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSave={saveVersion} />
       <ReplaceDialog
         open={replaceOpen}

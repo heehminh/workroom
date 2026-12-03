@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { TABLE_FORMATS, type TableFormat } from '../api/client'
 import { STATUS_TEXT, type SaveStatus } from '../hooks/useAutosave'
+import { DownloadMenu } from './DownloadMenu'
 
 
 interface Props {
@@ -14,7 +16,7 @@ interface Props {
   showHistory: boolean
   onRename: (name: string) => void
   onQuery: (q: string) => void
-  onDownload: () => void
+  onDownload: (format: TableFormat) => void
   onReplace: () => void
   onSaveVersion: () => void
   onToggleHistory: () => void
@@ -90,9 +92,7 @@ export function Toolbar(p: Props) {
         <button className="btn" onClick={p.onToggleHistory} aria-pressed={p.showHistory}>
           기록
         </button>
-        <button className="btn" onClick={p.onDownload}>
-          다운로드
-        </button>
+        <DownloadMenu items={TABLE_FORMATS.map((f) => ({ label: f.label, onClick: () => p.onDownload(f.id) }))} />
         <button className="btn primary" onClick={p.onSaveVersion} title="Ctrl+S">
           버전 저장
         </button>

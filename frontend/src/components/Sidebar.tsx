@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { TABLE_ACCEPT } from '../api/client'
 import { formatRelative } from '../lib/format'
 import type { FileSummary } from '../types'
 
@@ -17,12 +18,12 @@ export function Sidebar({ files, currentId, uploading, onUpload, onOpen, onDelet
   return (
     <aside className="sidebar">
       <button className="btn primary block" disabled={uploading} onClick={() => input.current?.click()}>
-        {uploading ? '업로드 중…' : 'CSV 업로드'}
+        {uploading ? '업로드 중…' : 'CSV·엑셀 업로드'}
       </button>
       <input
         ref={input}
         type="file"
-        accept=".csv,.tsv,.txt,text/csv"
+        accept={TABLE_ACCEPT}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0]

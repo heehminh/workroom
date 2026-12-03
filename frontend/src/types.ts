@@ -180,3 +180,10 @@ export interface OpenRequest {
   query: string
   seq: number
 }
+
+/** 엑셀 파일의 시트 (rows 는 머리글 뺀 행 수) */
+export interface SheetInfo {
+  name: string
+  rows: number
+  cols: number
+}

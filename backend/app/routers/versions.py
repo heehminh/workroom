@@ -1,12 +1,11 @@
 import sqlite3
-from pathlib import PurePath
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import repo
 from ..deps import get_db
 from ..schemas import VersionDetail, VersionSummary
-from .files import csv_response
+from .files import Format, stem, table_response
 
 router = APIRouter(prefix="/api/versions", tags=["versions"])
 
@@ -38,8 +37,7 @@ def delete_version(version_id: int, conn: sqlite3.Connection = Depends(get_db)):
 
 
 @router.get("/{version_id}/export")
-def export_version(version_id: int, conn: sqlite3.Connection = Depends(get_db)):
+async def export_version(version_id: int, format: Format = "csv", conn: sqlite3.Connection = Depends(get_db)):
     v = _require_version(conn, version_id)
     f = repo.get_file(conn, v["file_id"])
-    stem = PurePath(f["name"]).stem
-    return csv_response(f"{stem}_v{v['version_no']}.csv", v["headers"], v["rows"], f["delimiter"])
+    return await table_response(f"{stem(f['name'])}_v{v['version_no']}", {**v, "delimiter": f["delimiter"]}, format)

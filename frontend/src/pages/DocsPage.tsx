@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
+import { DownloadMenu } from '../components/DownloadMenu'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
@@ -54,58 +55,6 @@ function TitleInput({ name, onRename }: { name: string; onRename: (name: string)
 }
 
 /** 다운로드 형식 고르기 (Word / 한글). 바깥을 누르거나 Esc 로 닫힌다. */
-function DownloadMenu({ onPick, onPrint }: { onPick: (f: ExportFormat) => void; onPrint: () => void }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-  return (
-    <div className="menu" ref={box}>
-      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        다운로드 ▾
-      </button>
-      {open && (
-        <div className="menu-list" role="menu">
-          {FORMATS.map((f) => (
-            <button
-              key={f.id}
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                onPick(f.id)
-              }}
-            >
-              {f.label}
-            </button>
-          ))}
-          <hr />
-          <button
-            role="menuitem"
-            title="인쇄 창에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다"
-            onClick={() => {
-              setOpen(false)
-              onPrint()
-            }}
-          >
-            PDF / 인쇄 <span className="muted small">Ctrl+P</span>
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
-
 /** 버전 내용 미리보기 (읽기 전용) */
 function PreviewDialog({ version, onClose, onRestore }: {
   version: DocVersionDetail | null
@@ -491,7 +440,21 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
-                <DownloadMenu onPick={(f) => void download(f)} onPrint={() => window.print()} />
+                <DownloadMenu
+                  items={[
+                    ...FORMATS.map((f) => ({ label: f.label, onClick: () => void download(f.id) })),
+                    {
+                      label: (
+                        <>
+                          PDF / 인쇄 <span className="muted small">Ctrl+P</span>
+                        </>
+                      ),
+                      title: "인쇄 창에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다",
+                      onClick: () => window.print(),
+                      divider: true,
+                    },
+                  ]}
+                />
                 <button className="btn primary" onClick={() => setSaveOpen(true)} title="Ctrl+S">
                   버전 저장
                 </button>

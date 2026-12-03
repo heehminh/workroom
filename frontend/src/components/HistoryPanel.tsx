@@ -1,4 +1,4 @@
-import { api } from '../api/client'
+import { api, TABLE_FORMATS } from '../api/client'
 import { formatDateTime, formatRelative, KIND_LABEL, summaryChips } from '../lib/format'
 import type { VersionSummary } from '../types'
 
@@ -67,9 +67,11 @@ export function HistoryPanel({ versions, compareId, onCompare, onRestore, onDele
                 <button className="btn small" onClick={() => onRestore(v)}>
                   복원
                 </button>
-                <a className="btn small" href={api.versionExportUrl(v.id)} download>
-                  다운로드
-                </a>
+                {TABLE_FORMATS.map((f) => (
+                  <a key={f.id} className="btn small" href={api.versionExportUrl(v.id, f.id)} download title={`이 버전을 ${f.label}로 다운로드`}>
+                    {f.id === 'csv' ? 'CSV' : '엑셀'}
+                  </a>
+                ))}
                 <button className="btn small danger" onClick={() => onDelete(v)}>
                   삭제
                 </button>

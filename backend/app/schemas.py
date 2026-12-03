@@ -31,6 +31,12 @@ class DiffSummary(BaseModel):
     marks_changed: int = 0  # 이 필드가 생기기 전에 저장된 버전은 0
 
 
+class SheetInfo(BaseModel):
+    name: str
+    rows: int
+    cols: int
+
+
 class FileSummary(BaseModel):
     id: int
     name: str

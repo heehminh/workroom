@@ -75,10 +75,10 @@ def get_file(conn: sqlite3.Connection, file_id: int) -> dict | None:
 
 def create_file(
     conn: sqlite3.Connection, *, name: str, headers: list[str], rows: Matrix,
-    delimiter: str, encoding: str,
+    delimiter: str, encoding: str, marks: Matrix | None = None,
 ) -> int:
     ts = now()
-    marks = normalize_marks([], len(rows), len(headers))
+    marks = normalize_marks(marks, len(rows), len(headers))
     with conn:
         cur = conn.execute(
             """INSERT INTO files (name, delimiter, encoding, headers, rows, marks, row_count, col_count,
