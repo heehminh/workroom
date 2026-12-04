@@ -208,6 +208,9 @@ export interface PdfNote {
   text: string
   color: NoteColor
   collapsed: boolean
+  /** 모서리를 끌어 늘린 크기 (화면 px). null = 기본 크기 */
+  width: number | null
+  height: number | null
   created_at: string
   updated_at: string
 }

@@ -102,7 +102,7 @@
 - **PDF 에 메모지 붙이기**: PDF 항목의 상세 패널에서 `열기 · 메모` (이전 버전은 버전 목록의 `메모` 버튼)
   - 앱 안에서 페이지를 이어서 보여 줌 (pdf.js). 확대·축소, 가운데 % 를 누르면 너비에 맞춤
   - `+ 메모` 를 누르고 페이지를 클릭하거나, 페이지를 두 번 클릭하면 그 자리에 메모지가 붙음 → 바로 쓰기 (자동 저장)
-  - 메모지 머리를 끌어 옮기기, 색 5가지, 접기(작은 아이콘으로), 삭제. 오른쪽 목록에서 누르면 그 메모로 이동. 목록은 위쪽 `메모 목록` 단추로 열고 닫기 (이 브라우저에 기억)
+  - 메모지 머리를 끌어 옮기기, 오른쪽 아래 모서리를 끌어 크기 바꾸기(저장됨), 색 5가지, 접기(작은 아이콘으로), 삭제. 오른쪽 목록에서 누르면 그 메모로 이동. 목록은 위쪽 `메모 목록` 단추로 열고 닫기 (이 브라우저에 기억)
   - 보다가 닫고 다시 열면 보던 쪽·자리와 확대 비율 그대로 열린다 (버전마다, 이 브라우저에 기억. 처음 여는 PDF 는 너비 맞춤)
   - 위치는 PDF 좌표로 저장해서 확대하거나 페이지가 돌아가 있어도 같은 자리
   - **원본 PDF 는 바뀌지 않는다.** 메모는 DB 에 버전마다 따로 저장 (새 버전을 올리면 `메모 가져오기 ▾` 로 이전 버전 메모를 복사)
@@ -324,7 +324,7 @@ frontend/
 | GET | `/api/vault/versions/{id}/download?inline=` | 원본 다운로드 (`inline=true` 면 미리보기 가능한 형식만 브라우저에서 열기) |
 | GET | `/api/vault/stats` | 항목 수, 버전 수, 디스크 사용량 (용량은 휴지통 포함) |
 | GET / POST | `/api/vault/versions/{id}/notes` | PDF 메모지 목록 / 붙이기 `{page, x, y, text?, color?}` (x, y = PDF 좌표 pt) |
-| PATCH / DELETE | `/api/vault/notes/{id}` | 메모 고치기 `{text?, x?, y?, page?, color?, collapsed?}` / 지우기 |
+| PATCH / DELETE | `/api/vault/notes/{id}` | 메모 고치기 `{text?, x?, y?, page?, color?, collapsed?, width?, height?}` (크기 = 화면 px, 가로 140~800·세로 60~1200) / 지우기 |
 | POST | `/api/vault/versions/{id}/notes/copy?source=` | 같은 항목의 다른 버전 메모 복사 (페이지 수가 줄었으면 마지막 페이지로) |
 | GET | `/api/vault/versions/{id}/annotated` | 메모를 주석으로 넣은 PDF 다운로드 (원본은 그대로) |
 | GET | `/api/trash` | 휴지통 목록 `[{kind: file\|doc\|vault, id, name, detail, deleted_at, purge_at}]` (기간 지난 것은 이때 정리) |

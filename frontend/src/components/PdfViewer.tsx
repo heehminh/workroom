@@ -22,6 +22,9 @@ const COLORS: { id: NoteColor; label: string }[] = [
   { id: 'purple', label: '보라' },
 ]
 const NOTE_WIDTH = 200
+/** 메모지 크기 범위 (서버와 같게) */
+const NOTE_MIN = { w: 140, h: 60 }
+const NOTE_MAX = { w: 800, h: 1200 }
 const SAVE_DELAY = 600
 const MIN_SCALE = 0.25
 const MAX_SCALE = 4
@@ -121,7 +124,11 @@ function NoteCard({ note, viewport, active, onChange, onMove, onDelete, onFocus 
 }) {
   const pos = toScreen(viewport, note)
   const [drag, setDrag] = useState<{ dx: number; dy: number; left: number; top: number } | null>(null)
+  /** 모서리를 끄는 중인 크기 */
+  const [size, setSize] = useState<{ x0: number; y0: number; w0: number; h0: number; w: number; h: number } | null>(null)
+  const card = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLTextAreaElement>(null)
+  const width = note.width ?? NOTE_WIDTH
 
   useEffect(() => {
     if (active && !note.collapsed) text.current?.focus()
@@ -135,8 +142,8 @@ function NoteCard({ note, viewport, active, onChange, onMove, onDelete, onFocus 
   }
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag) return
-    const width = note.collapsed ? 28 : NOTE_WIDTH
-    const left = Math.min(Math.max(e.clientX - drag.dx, 0), viewport.width - width)
+    const w = note.collapsed ? 28 : width
+    const left = Math.min(Math.max(e.clientX - drag.dx, 0), viewport.width - w)
     const top = Math.min(Math.max(e.clientY - drag.dy, 0), viewport.height - 24)
     setDrag({ ...drag, left, top })
   }
@@ -144,6 +151,29 @@ function NoteCard({ note, viewport, active, onChange, onMove, onDelete, onFocus 
     if (!drag) return
     if (Math.abs(drag.left - pos.left) > 1 || Math.abs(drag.top - pos.top) > 1) onMove(drag.left, drag.top)
     setDrag(null)
+  }
+
+  // 오른쪽 아래 모서리를 끌어 크기 바꾸기 → 놓으면 저장
+  const sizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = card.current?.getBoundingClientRect()
+    if (!r) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setSize({ x0: e.clientX, y0: e.clientY, w0: r.width, h0: r.height, w: r.width, h: r.height })
+  }
+  const sizeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!size) return
+    const w = Math.min(Math.max(size.w0 + e.clientX - size.x0, NOTE_MIN.w), NOTE_MAX.w)
+    const h = Math.min(Math.max(size.h0 + e.clientY - size.y0, NOTE_MIN.h), NOTE_MAX.h)
+    setSize({ ...size, w, h })
+  }
+  const sizeEnd = () => {
+    if (!size) return
+    if (Math.abs(size.w - size.w0) > 1 || Math.abs(size.h - size.h0) > 1) {
+      onChange({ width: Math.round(size.w), height: Math.round(size.h) }, true)
+    }
+    setSize(null)
   }
 
   const style = { left: drag?.left ?? pos.left, top: drag?.top ?? pos.top }
@@ -173,8 +203,9 @@ function NoteCard({ note, viewport, active, onChange, onMove, onDelete, onFocus 
   }
   return (
     <div
-      className={`pdf-note note-${note.color} ${active ? 'active' : ''}`}
-      style={style}
+      ref={card}
+      className={`pdf-note note-${note.color} ${active ? 'active' : ''} ${note.height || size ? 'sized' : ''}`}
+      style={{ ...style, width: size?.w ?? width, height: size?.h ?? note.height ?? undefined }}
       data-note={note.id}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -212,6 +243,15 @@ function NoteCard({ note, viewport, active, onChange, onMove, onDelete, onFocus 
           e.stopPropagation()
           if (e.key === 'Escape') e.currentTarget.blur()
         }}
+      />
+      <div
+        className="note-grip"
+        title="끌어서 크기 바꾸기"
+        aria-hidden
+        onPointerDown={sizeStart}
+        onPointerMove={sizeMove}
+        onPointerUp={sizeEnd}
+        onPointerCancel={sizeEnd}
       />
     </div>
   )

@@ -260,6 +260,11 @@ NoteColor = Literal["yellow", "green", "blue", "pink", "purple"]
 _COORD = 100_000  # PDF 좌표 (pt) 범위 제한
 
 
+# PDF 메모지 크기 범위 (화면 px)
+NOTE_MIN_WIDTH, NOTE_MAX_WIDTH = 140, 800
+NOTE_MIN_HEIGHT, NOTE_MAX_HEIGHT = 60, 1200
+
+
 class PdfNote(BaseModel):
     id: int
     version_id: int
@@ -269,6 +274,9 @@ class PdfNote(BaseModel):
     text: str
     color: NoteColor
     collapsed: bool
+    # 늘려 놓은 크기 (화면 px). None = 기본 크기
+    width: float | None = None
+    height: float | None = None
     created_at: str
     updated_at: str
 
@@ -288,3 +296,5 @@ class PdfNoteUpdate(BaseModel):
     text: str | None = Field(default=None, max_length=5000)
     color: NoteColor | None = None
     collapsed: bool | None = None
+    width: float | None = Field(default=None, ge=NOTE_MIN_WIDTH, le=NOTE_MAX_WIDTH)
+    height: float | None = Field(default=None, ge=NOTE_MIN_HEIGHT, le=NOTE_MAX_HEIGHT)

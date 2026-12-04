@@ -120,3 +120,27 @@ def test_broken_pdf(client):
     client.post(f"/api/vault/versions/{vid}/notes", json={"page": 1, "x": 1, "y": 1, "text": "a"})
     res = client.get(f"/api/vault/versions/{vid}/annotated")
     assert res.status_code == 400 and "읽을 수 없습니다" in res.json()["detail"]
+
+
+def test_note_size_saved_and_copied(client):
+    """모서리를 끌어 늘린 메모지 크기가 저장되고, 다른 버전으로 가져올 때도 따라간다."""
+    up = _put(client)
+    item_id, v1 = up["item"]["id"], up["version"]["id"]
+    note = client.post(f"/api/vault/versions/{v1}/notes", json={"page": 1, "x": 1, "y": 2}).json()
+    assert note["width"] is None and note["height"] is None  # 기본 크기
+
+    res = client.patch(f"/api/vault/notes/{note['id']}", json={"width": 320.5, "height": 240})
+    assert res.status_code == 200
+    assert (res.json()["width"], res.json()["height"]) == (320.5, 240)
+    # 글만 고쳐도 크기는 그대로
+    client.patch(f"/api/vault/notes/{note['id']}", json={"text": "길게 쓴 메모"})
+    n = client.get(f"/api/vault/versions/{v1}/notes").json()[0]
+    assert (n["width"], n["height"]) == (320.5, 240)
+
+    # 너무 작거나 큰 크기는 거절
+    assert client.patch(f"/api/vault/notes/{note['id']}", json={"width": 10}).status_code == 422
+    assert client.patch(f"/api/vault/notes/{note['id']}", json={"height": 99999}).status_code == 422
+
+    v2 = _put(client, content=_pdf(3), item_id=item_id)["version"]["id"]  # 같은 파일은 새 버전이 안 생긴다
+    copied = client.post(f"/api/vault/versions/{v2}/notes/copy?source={v1}").json()
+    assert (copied[0]["width"], copied[0]["height"]) == (320.5, 240)

@@ -257,7 +257,9 @@ def sha_in_use(conn: sqlite3.Connection, sha256: str) -> bool:
 
 # ---------- PDF 메모지 ----------
 
-_NOTE_COLUMNS = "n.id, n.version_id, n.page, n.x, n.y, n.text, n.color, n.collapsed, n.created_at, n.updated_at"
+_NOTE_COLUMNS = (
+    "n.id, n.version_id, n.page, n.x, n.y, n.text, n.color, n.collapsed, n.width, n.height, n.created_at, n.updated_at"
+)
 # 휴지통에 있는 항목의 메모는 보이지 않게
 _LIVE_NOTE = """n.version_id IN (SELECT v.id FROM vault_versions v
                  JOIN vault_items i ON i.id = v.item_id WHERE i.deleted_at IS NULL)"""
@@ -299,7 +301,7 @@ def create_note(
     return cur.lastrowid
 
 
-_NOTE_FIELDS = ("page", "x", "y", "text", "color", "collapsed")
+_NOTE_FIELDS = ("page", "x", "y", "text", "color", "collapsed", "width", "height")
 
 
 def update_note(conn: sqlite3.Connection, note_id: int, changes: dict) -> bool:
@@ -332,9 +334,10 @@ def copy_notes(conn: sqlite3.Connection, from_version: int, to_version: int, pag
     with conn:
         for n in notes:
             conn.execute(
-                """INSERT INTO vault_notes (version_id, page, x, y, text, color, collapsed, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO vault_notes
+                   (version_id, page, x, y, text, color, collapsed, width, height, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (to_version, min(n["page"], page_count), n["x"], n["y"], n["text"], n["color"],
-                 int(n["collapsed"]), ts, ts),
+                 int(n["collapsed"]), n["width"], n["height"], ts, ts),
             )
     return len(notes)

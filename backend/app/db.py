@@ -150,6 +150,11 @@ MIGRATIONS: list[str] = [
         WHERE d2.updated_at > docs.updated_at OR (d2.updated_at = docs.updated_at AND d2.id > docs.id)
     );
     """,
+    # 10: PDF 메모지 크기 (화면 px, 모서리를 끌어 늘린 만큼). NULL = 기본 크기
+    """
+    ALTER TABLE vault_notes ADD COLUMN width REAL;
+    ALTER TABLE vault_notes ADD COLUMN height REAL;
+    """,
 ]
 
 

@@ -2080,8 +2080,24 @@ button.tag-chip:hover {
   color: #222;
   font: inherit;
   line-height: 1.45;
-  resize: vertical;
+  resize: none;
   outline: none;
+}
+/* 크기를 늘려 놓은 메모지: 글 칸이 남은 높이를 채운다 */
+.pdf-note.sized textarea {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.note-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  border-radius: 0 0 4px 0;
+  background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / 0.22) 50%, rgb(0 0 0 / 0.22) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / 0.22) 70%, rgb(0 0 0 / 0.22) 78%, transparent 78%);
 }
 .pdf-note textarea::placeholder {
   color: rgb(0 0 0 / 0.4);

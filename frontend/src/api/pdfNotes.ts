@@ -1,7 +1,7 @@
 import type { NoteColor, PdfNote } from '../types'
 import { request } from './client'
 
-export type PdfNotePatch = Partial<Pick<PdfNote, 'page' | 'x' | 'y' | 'text' | 'color' | 'collapsed'>>
+export type PdfNotePatch = Partial<Pick<PdfNote, 'page' | 'x' | 'y' | 'text' | 'color' | 'collapsed' | 'width' | 'height'>>
 
 const json = (method: string, body: unknown): RequestInit => ({
   method,
