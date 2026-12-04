@@ -5,7 +5,9 @@ import TextAlign from '@tiptap/extension-text-align'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { useRef, type ReactNode } from 'react'
+import { Selection } from '@tiptap/pm/state'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { applyAnchor, type ScrollAnchor } from '../lib/scrollAnchor'
 
 /** 서식 편집기에 쓰는 확장. 미리보기(읽기 전용)도 같은 것을 써야 모양이 같다. */
 const DOC_EXTENSIONS = [
@@ -25,6 +27,10 @@ interface Props {
   /** 처음 내용 (HTML). 문서를 바꿀 때는 key 를 바꿔 새로 만든다. */
   initialContent: string
   onChange: (html: string) => void
+  /** 열자마자 이 자리로 스크롤하고 그 화면 맨 위 줄에 커서를 둔다 (나란히 보기에서 자리 바꿀 때) */
+  startAt?: ScrollAnchor | null
+  /** 스크롤 칸 (지금 보는 자리를 읽을 때) */
+  scrollRef?: RefObject<HTMLDivElement | null>
 }
 
 /** 그림 파일을 base64 로 본문에 넣는다 (서버에 따로 저장하지 않으므로 큰 그림은 문서가 무거워진다) */
@@ -39,8 +45,10 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-export function DocEditor({ initialContent, onChange }: Props) {
+export function DocEditor({ initialContent, onChange, startAt, scrollRef }: Props) {
   const imageInput = useRef<HTMLInputElement>(null)
+  const ownScroll = useRef<HTMLDivElement>(null)
+  const scroll = scrollRef ?? ownScroll
   const editor = useEditor({
     extensions: [...DOC_EXTENSIONS, Placeholder.configure({ placeholder: '여기에 내용을 쓰세요…' })],
     content: initialContent,
@@ -58,6 +66,35 @@ export function DocEditor({ initialContent, onChange }: Props) {
       },
     },
   })
+
+  // 처음 한 번만: 보던 자리로 스크롤 → 화면 맨 위 줄에 커서
+  const startRef = useRef(startAt)
+  useEffect(() => {
+    const at = startRef.current
+    startRef.current = null
+    if (!editor || !at) return
+    const frame = requestAnimationFrame(() => {
+      const box = scroll.current
+      if (!box || !applyAnchor(box, at)) return editor.commands.focus('start')
+      const content = box.querySelector('.doc-content')
+      const r = (content ?? box).getBoundingClientRect()
+      const top = Math.max(r.top, box.getBoundingClientRect().top) + 24
+      // 글 시작 x (본문 안쪽 여백 바로 다음) → 그 줄 맨 앞에 커서
+      const textLeft = (content?.firstElementChild ?? content ?? box).getBoundingClientRect().left
+      const hit = editor.view.posAtCoords({ left: textLeft + 1, top })
+      const before = box.scrollTop
+      editor
+        .chain()
+        .command(({ tr }) => {
+          if (hit) tr.setSelection(Selection.near(tr.doc.resolve(hit.pos)))
+          return true
+        })
+        .focus(undefined, { scrollIntoView: false })
+        .run()
+      box.scrollTop = before
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [editor, scroll])
 
   const insertImage = async (file: File) => {
     if (!file.type.startsWith('image/')) return
@@ -84,6 +121,7 @@ export function DocEditor({ initialContent, onChange }: Props) {
         }}
       />
       <div
+        ref={scroll}
         className="doc-scroll"
         onClick={(e) => {
           // 종이 바깥 빈 곳을 눌러도 본문 끝으로 커서가 가게

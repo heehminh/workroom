@@ -8,6 +8,7 @@ import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
 import { useToast } from '../hooks/useToast'
 import { formatDateTime, formatRelative } from '../lib/format'
+import { readAnchor, type ScrollAnchor } from '../lib/scrollAnchor'
 import type { OpenRequest, DocDetail, DocFolder, DocSummary, DocVersionDetail, DocVersionKind, DocVersionSummary } from '../types'
 
 const VERSION_KIND: Record<DocVersionKind, string> = { create: '새 문서', import: '가져옴', save: '저장', restore: '복원' }
@@ -170,8 +171,13 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
     [autosave],
   )
 
+  /** 나란히 보기 자리 바꾸기: 왼쪽 편집기 / 오른쪽 미리보기가 처음 열릴 때 스크롤할 자리 */
+  const editorScroll = useRef<HTMLDivElement>(null)
+  const [editorStart, setEditorStart] = useState<ScrollAnchor | null>(null)
+  const [sideStart, setSideStart] = useState<{ id: number; at: ScrollAnchor } | null>(null)
+
   const openDoc = useCallback(
-    async (id: number) => {
+    async (id: number, at?: ScrollAnchor | null) => {
       try {
         await autosave.flush()
       } catch (e) {
@@ -182,7 +188,13 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
         const doc = await docsApi.get(id)
         // 오른쪽에 보던 문서를 왼쪽에서 열면 자리를 바꾼다 (저장이 끝난 뒤라 오른쪽에 최신 내용이 보인다)
         const prev = currentRef.current
-        if (id === splitRef.current) setSplitId(prev && prev.id !== id ? prev.id : null)
+        if (id === splitRef.current) {
+          setSplitId(prev && prev.id !== id ? prev.id : null)
+          // 왼쪽에서 보던 자리는 오른쪽으로 따라간다
+          const left = readAnchor(editorScroll.current)
+          setSideStart(prev && left ? { id: prev.id, at: left } : null)
+        }
+        setEditorStart(at ?? null)
         load(doc)
       } catch (e) {
         fail(e)
@@ -592,7 +604,13 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
                 </button>
               </div>
             </header>
-            <DocEditor key={`${current.id}:${loadSeq}`} initialContent={html} onChange={onChange} />
+            <DocEditor
+              key={`${current.id}:${loadSeq}`}
+              initialContent={html}
+              onChange={onChange}
+              startAt={editorStart}
+              scrollRef={editorScroll}
+            />
           </>
         ) : (
           <div className="empty">
@@ -619,7 +637,8 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
           choices={docs.filter((d) => d.id !== current.id)}
           folders={folders}
           onPick={setSplitId}
-          onSwap={() => void openDoc(splitId)}
+          onSwap={(at) => void openDoc(splitId, at)}
+          startAt={sideStart}
           onClose={() => setSplitId(null)}
         />
       )}
