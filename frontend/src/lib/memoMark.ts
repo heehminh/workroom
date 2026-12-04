@@ -48,6 +48,8 @@ const QUOTE_MAX = 80
 
 /** 본문 순서대로 메모 목록 */
 export function listMemos(editor: Editor): MemoInfo[] {
+  // 문서를 바꾸는 순간 이전 편집기는 이미 없어졌을 수 있다
+  if (editor.isDestroyed) return []
   const type = editor.schema.marks.memo
   const byId = new Map<string, MemoInfo>()
   editor.state.doc.descendants((node, pos) => {
@@ -68,6 +70,7 @@ export function listMemos(editor: Editor): MemoInfo[] {
 }
 
 function eachRange(editor: Editor, id: string, fn: (from: number, to: number, mark: PMMark) => void) {
+  if (editor.isDestroyed) return
   const type = editor.schema.marks.memo
   editor.state.doc.descendants((node, pos) => {
     if (!node.isText) return
@@ -104,6 +107,7 @@ export function removeMemo(editor: Editor, id: string) {
 
 /** 커서가 있는 곳의 메모 (여러 개면 가장 안쪽 = 마지막) */
 export function memoAtCursor(editor: Editor): string | null {
+  if (editor.isDestroyed) return null
   const type = editor.schema.marks.memo
   const { $from } = editor.state.selection
   const marks = [...($from.nodeAfter?.marks ?? []), ...($from.nodeBefore?.marks ?? [])]

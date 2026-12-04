@@ -13,8 +13,24 @@ interface Props {
   onFocused: () => void
 }
 
-/** 문서 오른쪽 메모 패널: 본문 순서대로 메모를 보여 주고, 고치고, 지운다. */
-export function DocMemos({ editor, activeId, onActive, focusId, onFocused }: Props) {
+/** 편집기마다 다른 번호 (문서를 바꾸면 편집기가 새로 만들어진다) */
+const editorKeys = new WeakMap<Editor, number>()
+let nextKey = 0
+function keyOf(editor: Editor) {
+  let k = editorKeys.get(editor)
+  if (k === undefined) editorKeys.set(editor, (k = ++nextKey))
+  return k
+}
+
+/**
+ * 문서 오른쪽 메모 패널: 본문 순서대로 메모를 보여 주고, 고치고, 지운다.
+ * useEditorState 는 처음 받은 편집기에 묶이므로, 편집기가 바뀌면 패널을 새로 만든다.
+ */
+export function DocMemos(props: Props) {
+  return <MemoPanel key={keyOf(props.editor)} {...props} />
+}
+
+function MemoPanel({ editor, activeId, onActive, focusId, onFocused }: Props) {
   const { memos, cursor } = useEditorState({
     editor,
     selector: ({ editor: e }) => ({ memos: listMemos(e), cursor: memoAtCursor(e) }),

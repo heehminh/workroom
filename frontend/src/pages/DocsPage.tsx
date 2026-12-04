@@ -678,7 +678,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
         />
       )}
 
-      {showMemos && !showHistory && current && editor && (
+      {showMemos && !showHistory && current && editor && !editor.isDestroyed && (
         <DocMemos editor={editor} activeId={activeMemo} onActive={setActiveMemo} focusId={focusMemo} onFocused={clearFocusMemo} />
       )}
 
