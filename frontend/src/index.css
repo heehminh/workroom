@@ -2437,3 +2437,77 @@ button.tag-chip:hover {
     display: none !important;
   }
 }
+
+/* ---------- 토글 (접었다 펴는 블록) ---------- */
+.doc-content [data-type='details'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0.5em 0;
+}
+.doc-content .toggle-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.doc-content .toggle-btn::before {
+  content: '▶';
+  font-size: 10px;
+  transition: transform 0.15s;
+}
+.doc-content [data-type='details'].is-open > .toggle-btn::before {
+  transform: rotate(90deg);
+}
+.doc-content .toggle-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.doc-content [data-type='details'] > div {
+  flex: 1;
+  min-width: 0;
+}
+.doc-content [data-type='details'] summary {
+  display: block;
+  list-style: none;
+  font-weight: 600;
+  line-height: 24px;
+}
+.doc-content [data-type='details'] summary::-webkit-details-marker {
+  display: none;
+}
+.doc-content summary.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-muted);
+  font-weight: 400;
+  pointer-events: none;
+}
+.doc-content [data-type='detailsContent'] > :first-child {
+  margin-top: 0.25em;
+}
+.doc-content [data-type='detailsContent'][hidden] {
+  display: none;
+}
+/* 종이에는 접을 수 없으니 펼쳐서 인쇄 */
+@media print {
+  .doc-content [data-type='detailsContent'][hidden] {
+    display: block !important;
+  }
+  .doc-content .toggle-btn::before {
+    transform: rotate(90deg);
+  }
+  .doc-content summary.is-empty::before {
+    content: none;
+  }
+}

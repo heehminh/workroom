@@ -1,14 +1,33 @@
+import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import Highlight from '@tiptap/extension-highlight'
 import Image from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
+import { EditorContent, Extension, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Selection } from '@tiptap/pm/state'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { addMemo, MemoMark } from '../lib/memoMark'
 import { applyAnchor, type ScrollAnchor } from '../lib/scrollAnchor'
+
+/** 토글 제목에서 Enter: 내용 첫 줄이 비어 있으면 새 줄을 만들지 않고 그 줄로 간다 (빈 줄이 남지 않게) */
+const ToggleEnter = Extension.create({
+  name: 'toggleEnter',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const { $head, empty } = editor.state.selection
+        if (!empty || $head.parent.type.name !== 'detailsSummary') return false
+        const details = $head.node(-1)
+        const first = details.childCount > 1 ? details.child(1).firstChild : null
+        if (!details.attrs.open || !first || first.type.name !== 'paragraph' || first.content.size > 0) return false
+        return editor.commands.setTextSelection($head.after() + 2) // 제목 뒤 → 내용 안 → 첫 줄 안
+      },
+    }
+  },
+})
 
 /** 서식 편집기에 쓰는 확장. 미리보기(읽기 전용)도 같은 것을 써야 모양이 같다. */
 const DOC_EXTENSIONS = [
@@ -23,6 +42,21 @@ const DOC_EXTENSIONS = [
   TableKit.configure({ table: { resizable: true } }),
   CharacterCount,
   MemoMark,
+  // 토글 (접었다 펴는 블록). 열림/닫힘도 문서에 저장한다
+  Details.configure({
+    persist: true,
+    openWithoutDelay: true,
+    HTMLAttributes: { class: 'toggle' },
+    renderToggleButton: ({ element, isOpen }) => {
+      element.className = 'toggle-btn'
+      element.setAttribute('aria-label', isOpen ? '토글 접기' : '토글 펼치기')
+      element.setAttribute('aria-expanded', String(isOpen))
+      element.title = isOpen ? '접기' : '펼치기'
+    },
+  }),
+  DetailsSummary,
+  DetailsContent,
+  ToggleEnter,
 ]
 
 interface Props {
@@ -60,7 +94,12 @@ export function DocEditor({ initialContent, onChange, startAt, scrollRef, onEdit
   const ownScroll = useRef<HTMLDivElement>(null)
   const scroll = scrollRef ?? ownScroll
   const editor = useEditor({
-    extensions: [...DOC_EXTENSIONS, Placeholder.configure({ placeholder: '여기에 내용을 쓰세요…' })],
+    extensions: [...DOC_EXTENSIONS, Placeholder.configure({
+        // 토글 제목이 비어 있으면 '토글 제목' (나머지는 빈 문서의 첫 줄에만 보인다: CSS)
+        includeChildren: true,
+        showOnlyCurrent: false,
+        placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? '토글 제목' : '여기에 내용을 쓰세요…'),
+      })],
     content: initialContent,
     onUpdate: ({ editor: e }) => onChange(e.getHTML()),
     editorProps: {
@@ -247,6 +286,7 @@ function FormatBar({ editor, onPickImage, onMemo }: { editor: Editor; onPickImag
       bullet: e.isActive('bulletList'),
       ordered: e.isActive('orderedList'),
       quote: e.isActive('blockquote'),
+      details: e.isActive('details'),
       codeBlock: e.isActive('codeBlock'),
       align: (['center', 'right', 'justify'] as const).find((a) => e.isActive({ textAlign: a })) ?? 'left',
       table: e.isActive('table'),
@@ -335,6 +375,14 @@ function FormatBar({ editor, onPickImage, onMemo }: { editor: Editor; onPickImag
         </Btn>
         <Btn label="인용" title="인용" on={s.quote} onClick={() => chain().toggleBlockquote().run()}>
           ❝
+        </Btn>
+        <Btn
+          label="토글"
+          title="토글: 접었다 펴는 블록 (선택한 줄을 토글 안에 넣는다. 다시 누르면 풀기)"
+          on={s.details}
+          onClick={() => (s.details ? chain().unsetDetails().run() : chain().setDetails().updateAttributes('details', { open: true }).run())}
+        >
+          ▸≡
         </Btn>
         <Btn label="코드 블록" title="코드 블록" on={s.codeBlock} onClick={() => chain().toggleCodeBlock().run()}>
           {'{ }'}

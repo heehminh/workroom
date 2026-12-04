@@ -139,3 +139,29 @@ def test_memo_spans_export_as_word_comments(client):
     with _zip.ZipFile(_io.BytesIO(r.content)) as z:
         section = z.read("Contents/section0.xml").decode("utf-8")
     assert "메모 붙은 " in section and "칸" in section
+
+
+def test_toggle_exports_title_and_open_content(client):
+    """토글(<details>): Word·한글에는 제목(굵게, ▸)과 내용이 펼친 채로 나온다. 접혀 있어도 내용이 빠지지 않는다."""
+    import io as _io
+    import zipfile as _zip
+
+    from docx import Document as _Document
+
+    html = (
+        '<p>앞</p>'
+        '<details class="toggle"><summary>토글 제목</summary>'
+        '<div data-type="detailsContent"><p>숨은 내용 하나</p><ul><li><p>목록</p></li></ul></div></details>'
+        '<p>뒤</p>'
+    )
+    doc_id = client.post("/api/docs", json={"name": "토글", "content": html}).json()["id"]
+    d = _Document(_io.BytesIO(client.get(f"/api/docs/{doc_id}/export?format=docx").content))
+    texts = [p.text for p in d.paragraphs]
+    assert texts == ["앞", "▸ 토글 제목", "숨은 내용 하나", "목록", "뒤"], texts
+    assert all(r.bold for r in d.paragraphs[1].runs)
+
+    r = client.get(f"/api/docs/{doc_id}/export?format=hwpx")
+    assert r.status_code == 200
+    with _zip.ZipFile(_io.BytesIO(r.content)) as z:
+        section = z.read("Contents/section0.xml").decode("utf-8")
+    assert "토글 제목" in section and "숨은 내용 하나" in section and "목록" in section

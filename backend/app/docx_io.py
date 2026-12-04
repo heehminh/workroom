@@ -106,7 +106,11 @@ def parse_html(html: str) -> Node:
 
 # ---------- 내보내기 ----------
 
-_BLOCK = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "hr", "table", "img", "div"}
+_BLOCK = {
+    "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "hr", "table", "img", "div",
+    "details", "summary",  # 토글: 제목은 굵게, 내용은 펼친 채로
+}
+TOGGLE_MARK = "▸ "
 _ALIGN = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
     "center": WD_ALIGN_PARAGRAPH.CENTER,
@@ -208,7 +212,11 @@ class _Writer:
             self.image(p, n)
         elif tag == "table":
             self.table(container, n)
-        else:  # div 등
+        elif tag == "summary":  # 토글 제목 (내용은 이어서 그대로 나온다)
+            p = self.new_paragraph(container, "Quote" if quote else None)
+            self.run(p, TOGGLE_MARK, {"bold": True})
+            self.inline(p, n.children, {"bold": True})
+        else:  # div, details 등
             self.blocks(container, n.children, quote)
 
     def list(self, container, n: Node, level: int) -> None:

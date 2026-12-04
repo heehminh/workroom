@@ -14,7 +14,7 @@ import zipfile
 from hwpx import HwpxDocument, templates
 
 from ._hwpx_skeleton import SKELETON
-from .docx_io import _BLOCK, Node, _align_of, _descendants, _image_stream, _int, _text, parse_html
+from .docx_io import _BLOCK, TOGGLE_MARK, Node, _align_of, _descendants, _image_stream, _int, _text, parse_html
 
 
 class HwpxError(ValueError):
@@ -309,7 +309,11 @@ class _Writer:
             self.image(p, n)
         elif tag == "table":
             self.table(container, n)
-        else:
+        elif tag == "summary":  # 토글 제목 (내용은 이어서 그대로 나온다)
+            p = self.new_paragraph(container)
+            self._quote(p, quote)
+            self.inline(p, [TOGGLE_MARK, *n.children], {"bold": True})
+        else:  # div, details 등
             self.blocks(container, n.children, quote)
 
     def list(self, container, n: Node, level: int) -> None:
