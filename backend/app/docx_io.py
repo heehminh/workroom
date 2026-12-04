@@ -27,6 +27,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 KOREAN_FONT = "Malgun Gothic"
 MONO_FONT = "Consolas"
+MEMO_AUTHOR = "내 작업실"
 MAX_IMAGE_WIDTH = Cm(16)  # A4 기본 여백 안쪽 폭
 
 
@@ -144,6 +145,8 @@ class _Writer:
         self.doc = doc
         # 표 칸은 빈 문단 하나를 갖고 태어나므로 첫 문단은 그것을 쓴다
         self.fresh_cells: set[int] = set()
+        # 문서 메모 (<span data-memo-id data-memo>) → Word 메모. id → [메모 글, 붙은 run 들]
+        self.memos: dict[str, tuple[str, list]] = {}
 
     # --- 문단 만들기 ---
     def new_paragraph(self, container, style: str | None = None):
@@ -312,6 +315,9 @@ class _Writer:
                 self.inline(p, n.children, {**fmt, "highlight": True})
             elif tag == "code":
                 self.inline(p, n.children, {**fmt, "code": True})
+            elif n.attrs.get("data-memo-id"):
+                memo = (n.attrs["data-memo-id"], n.attrs.get("data-memo") or "")
+                self.inline(p, n.children, {**fmt, "memos": (*fmt.get("memos", ()), memo)})
             elif tag == "a" and n.attrs.get("href"):
                 self.inline(p, n.children, {**fmt, "link": n.attrs["href"]})
             elif tag in _BLOCK:  # 글자 안에 블록이 섞여 온 경우: 글자로만 넣는다
@@ -332,7 +338,15 @@ class _Writer:
         if fmt.get("link"):
             run.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
             self._wrap_hyperlink(p, run, fmt["link"])
+        for memo_id, text in fmt.get("memos", ()):
+            self.memos.setdefault(memo_id, (text, []))[1].append(run)
         return run
+
+    def add_comments(self) -> None:
+        """모은 메모를 Word 메모로. 메모가 붙은 첫 run 부터 마지막 run 까지가 범위"""
+        for text, runs in self.memos.values():
+            if runs:
+                self.doc.add_comment(runs, text=text, author=MEMO_AUTHOR, initials="")
 
     def image(self, p, n: Node) -> None:
         stream = _image_stream(n.attrs.get("src", ""))
@@ -441,7 +455,9 @@ def html_to_docx(html: str, title: str = "") -> bytes:
         _set_east_asia_font(doc.styles[name], KOREAN_FONT)
     doc.styles["Normal"].font.size = Pt(11)
     doc.core_properties.title = title
-    _Writer(doc).blocks(doc, parse_html(html).children)
+    writer = _Writer(doc)
+    writer.blocks(doc, parse_html(html).children)
+    writer.add_comments()
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()

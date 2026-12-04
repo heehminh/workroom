@@ -1,11 +1,14 @@
+import type { Editor } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { docsApi, IMPORT_EXTENSIONS, type ExportFormat } from '../api/docs'
 import { DocEditor, DocPreview } from '../components/DocEditor'
+import { DocMemos } from '../components/DocMemos'
 import { DocSide } from '../components/DocSide'
 import { DocTree, type DocPlace } from '../components/DocTree'
 import { DownloadMenu } from '../components/DownloadMenu'
 import { SaveVersionDialog } from '../components/SaveVersionDialog'
 import { STATUS_TEXT, useAutosave } from '../hooks/useAutosave'
+import { useStoredFlag } from '../hooks/useStoredFlag'
 import { useToast } from '../hooks/useToast'
 import { formatDateTime, formatRelative } from '../lib/format'
 import { readAnchor, type ScrollAnchor } from '../lib/scrollAnchor'
@@ -131,7 +134,33 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
   const [html, setHtml] = useState('')
   /** 불러올 때마다 올려서 편집기를 새로 만든다 (실행 취소 기록도 함께 초기화) */
   const [loadSeq, setLoadSeq] = useState(0)
-  const [showHistory, setShowHistory] = useState(false)
+  const [showHistory, setShowHistoryState] = useState(false)
+  /** 메모 패널 (기록 패널과 같은 자리라 하나만 연다). 열림/닫힘은 이 브라우저에 기억 */
+  const [showMemos, setShowMemos] = useStoredFlag('workroom:doc-memos', false)
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [activeMemo, setActiveMemo] = useState<string | null>(null)
+  const [focusMemo, setFocusMemo] = useState<string | null>(null)
+  const setShowHistory = (next: boolean | ((prev: boolean) => boolean)) =>
+    setShowHistoryState((prev) => {
+      const v = typeof next === 'function' ? next(prev) : next
+      if (v) setShowMemos(false)
+      return v
+    })
+  const toggleMemos = () =>
+    setShowMemos((prev) => {
+      if (!prev) setShowHistoryState(false)
+      return !prev
+    })
+  const onMemo = useCallback(
+    (id: string, created: boolean) => {
+      setShowHistoryState(false)
+      setShowMemos(true)
+      setActiveMemo(id)
+      if (created) setFocusMemo(id)
+    },
+    [setShowMemos],
+  )
+  const clearFocusMemo = useCallback(() => setFocusMemo(null), [])
   const [versions, setVersions] = useState<DocVersionSummary[]>([])
   const [versionsSeq, setVersionsSeq] = useState(0)
   const [preview, setPreview] = useState<DocVersionDetail | null>(null)
@@ -166,6 +195,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
       setCurrent(doc)
       setHtml(doc.content)
       setLoadSeq((n) => n + 1)
+      setActiveMemo(null)
       writeLastDoc(doc.id)
     },
     [autosave],
@@ -498,7 +528,7 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
 
   return (
     <div
-      className={`app docs ${showHistory && current ? 'with-history' : ''} ${splitId !== null && current ? 'with-split' : ''}`}
+      className={`app docs ${(showHistory || showMemos) && current ? 'with-history' : ''} ${splitId !== null && current ? 'with-split' : ''}`}
       hidden={!active}
       // 창 어디든 .docx·.hwpx·.hwp 를 끌어다 놓으면 가져오기
       onDragOver={(e) => {
@@ -581,6 +611,9 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
                 >
                   나란히 보기
                 </button>
+                <button className="btn" onClick={toggleMemos} aria-pressed={showMemos} title="메모 패널 열기·닫기">
+                  메모
+                </button>
                 <button className="btn" onClick={() => setShowHistory((s) => !s)} aria-pressed={showHistory}>
                   기록
                 </button>
@@ -610,6 +643,8 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
               onChange={onChange}
               startAt={editorStart}
               scrollRef={editorScroll}
+              onEditor={setEditor}
+              onMemo={onMemo}
             />
           </>
         ) : (
@@ -641,6 +676,10 @@ export function DocsPage({ active, openRequest }: { active: boolean; openRequest
           startAt={sideStart}
           onClose={() => setSplitId(null)}
         />
+      )}
+
+      {showMemos && !showHistory && current && editor && (
+        <DocMemos editor={editor} activeId={activeMemo} onActive={setActiveMemo} focusId={focusMemo} onFocused={clearFocusMemo} />
       )}
 
       {showHistory && current && (

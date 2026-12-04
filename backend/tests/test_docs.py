@@ -108,3 +108,34 @@ def test_version_export_and_bad_import(client):
     bad = client.post("/api/docs/import", files={"file": ("a.docx", b"not a zip", DOCX)})
     assert bad.status_code == 400 and "읽을 수 없습니다" in bad.json()["detail"]
     assert client.get("/api/docs/9999/export").status_code == 404
+
+
+def test_memo_spans_export_as_word_comments(client):
+    """문서 메모(<span data-memo-id>)는 Word 메모로, 한글(.hwpx)에서는 글자만 남는다."""
+    import io as _io
+    import zipfile as _zip
+
+    from docx import Document as _Document
+
+    html = (
+        '<p>앞 <span class="doc-memo" data-memo-id="m1" data-memo="확인 필요">메모 붙은 <strong>글자</strong></span> 뒤</p>'
+        '<ul><li><p><span data-memo-id="m2" data-memo="">빈 메모</span></p></li></ul>'
+        '<table><tbody><tr><td><p><span data-memo-id="m3" data-memo="칸 메모">칸</span></p></td></tr></tbody></table>'
+    )
+    doc_id = client.post("/api/docs", json={"name": "메모", "content": html}).json()["id"]
+
+    r = client.get(f"/api/docs/{doc_id}/export?format=docx")
+    assert r.status_code == 200
+    d = _Document(_io.BytesIO(r.content))
+    comments = {c.text: c for c in d.comments}
+    assert set(comments) == {"확인 필요", "", "칸 메모"}
+    assert comments["확인 필요"].author == "내 작업실"
+    body = d.element.body.xml
+    assert body.count("commentRangeStart") == 3 and body.count("commentRangeEnd") == 3
+    assert "앞 메모 붙은 글자 뒤" in d.paragraphs[0].text
+
+    r = client.get(f"/api/docs/{doc_id}/export?format=hwpx")
+    assert r.status_code == 200
+    with _zip.ZipFile(_io.BytesIO(r.content)) as z:
+        section = z.read("Contents/section0.xml").decode("utf-8")
+    assert "메모 붙은 " in section and "칸" in section

@@ -7,6 +7,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import StarterKit from '@tiptap/starter-kit'
 import { Selection } from '@tiptap/pm/state'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { addMemo, MemoMark } from '../lib/memoMark'
 import { applyAnchor, type ScrollAnchor } from '../lib/scrollAnchor'
 
 /** 서식 편집기에 쓰는 확장. 미리보기(읽기 전용)도 같은 것을 써야 모양이 같다. */
@@ -21,6 +22,7 @@ const DOC_EXTENSIONS = [
   Image.configure({ allowBase64: true }),
   TableKit.configure({ table: { resizable: true } }),
   CharacterCount,
+  MemoMark,
 ]
 
 interface Props {
@@ -31,6 +33,10 @@ interface Props {
   startAt?: ScrollAnchor | null
   /** 스크롤 칸 (지금 보는 자리를 읽을 때) */
   scrollRef?: RefObject<HTMLDivElement | null>
+  /** 편집기가 만들어지면 알려 준다 (메모 패널이 쓴다) */
+  onEditor?: (editor: Editor | null) => void
+  /** 메모를 새로 달았거나 본문의 메모를 눌렀을 때 */
+  onMemo?: (id: string, created: boolean) => void
 }
 
 /** 그림 파일을 base64 로 본문에 넣는다 (서버에 따로 저장하지 않으므로 큰 그림은 문서가 무거워진다) */
@@ -45,7 +51,11 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-export function DocEditor({ initialContent, onChange, startAt, scrollRef }: Props) {
+export function DocEditor({ initialContent, onChange, startAt, scrollRef, onEditor, onMemo }: Props) {
+  const onMemoRef = useRef(onMemo)
+  useEffect(() => {
+    onMemoRef.current = onMemo
+  })
   const imageInput = useRef<HTMLInputElement>(null)
   const ownScroll = useRef<HTMLDivElement>(null)
   const scroll = scrollRef ?? ownScroll
@@ -57,15 +67,49 @@ export function DocEditor({ initialContent, onChange, startAt, scrollRef }: Prop
       attributes: { class: 'doc-content', spellcheck: 'false' },
       // 편집 중 링크는 Ctrl(⌘)+클릭으로 새 탭에서 연다
       handleClick: (_view, _pos, event) => {
-        const a = (event.target as HTMLElement).closest('a')
+        const target = event.target as HTMLElement
+        const a = target.closest('a')
         if (a?.href && (event.ctrlKey || event.metaKey)) {
           window.open(a.href, '_blank', 'noopener,noreferrer')
           return true
         }
+        // 메모가 붙은 글자를 누르면 메모 패널에서 그 메모를 보여 준다 (커서는 그대로 놓인다)
+        const memo = target.closest('[data-memo-id]')?.getAttribute('data-memo-id')
+        if (memo) onMemoRef.current?.(memo, false)
         return false
       },
     },
   })
+
+  useEffect(() => {
+    if (!onEditor) return
+    onEditor(editor)
+    return () => onEditor(null)
+  }, [editor, onEditor])
+
+  const memo = () => {
+    if (!editor) return
+    const id = addMemo(editor)
+    if (id) onMemoRef.current?.(id, true)
+    else alert('메모를 달 글자를 먼저 선택하세요.')
+  }
+  // Ctrl+Alt+M (Word 와 같은 단축키)
+  const memoKey = useRef(memo)
+  useEffect(() => {
+    memoKey.current = memo
+  })
+  useEffect(() => {
+    if (!editor) return
+    const dom = editor.view.dom
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && !e.shiftKey && e.code === 'KeyM') {
+        e.preventDefault()
+        memoKey.current()
+      }
+    }
+    dom.addEventListener('keydown', onKey)
+    return () => dom.removeEventListener('keydown', onKey)
+  }, [editor])
 
   // 처음 한 번만: 보던 자리로 스크롤 → 화면 맨 위 줄에 커서
   const startRef = useRef(startAt)
@@ -108,7 +152,7 @@ export function DocEditor({ initialContent, onChange, startAt, scrollRef }: Prop
   if (!editor) return null
   return (
     <div className="doc-editor">
-      <FormatBar editor={editor} onPickImage={() => imageInput.current?.click()} />
+      <FormatBar editor={editor} onPickImage={() => imageInput.current?.click()} onMemo={memo} />
       <input
         ref={imageInput}
         type="file"
@@ -181,7 +225,7 @@ function Btn(p: { label: string; title: string; on?: boolean; disabled?: boolean
   )
 }
 
-function FormatBar({ editor, onPickImage }: { editor: Editor; onPickImage: () => void }) {
+function FormatBar({ editor, onPickImage, onMemo }: { editor: Editor; onPickImage: () => void; onMemo: () => void }) {
   // 커서 위치의 서식 상태만 골라 구독한다 (글자를 칠 때마다 전체를 다시 그리지 않게)
   const s = useEditorState({
     editor,
@@ -208,6 +252,7 @@ function FormatBar({ editor, onPickImage }: { editor: Editor; onPickImage: () =>
       table: e.isActive('table'),
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
+      hasSelection: !e.state.selection.empty,
     }),
   })
   const chain = () => editor.chain().focus()
@@ -308,6 +353,14 @@ function FormatBar({ editor, onPickImage }: { editor: Editor; onPickImage: () =>
           onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
         >
           ▦
+        </Btn>
+        <Btn
+          label="메모 달기"
+          title="선택한 글자에 메모 달기 (Ctrl+Alt+M)"
+          disabled={!s.hasSelection}
+          onClick={onMemo}
+        >
+          💬
         </Btn>
       </div>
       {s.table && (
