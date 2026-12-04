@@ -5,6 +5,7 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { pdfNotesApi, type PdfNotePatch } from '../api/pdfNotes'
 import { vaultApi } from '../api/vault'
 import { useStoredFlag } from '../hooks/useStoredFlag'
+import { readPdfPosition, writePdfPosition } from '../lib/pdfPosition'
 import { useToast } from '../hooks/useToast'
 import type { NoteColor, PdfNote, VaultVersion } from '../types'
 import { DownloadMenu } from './DownloadMenu'
@@ -264,7 +265,8 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
     }
   }, [version.id])
 
-  // 처음엔 너비에 맞춘다
+  // 처음엔 지난번에 보던 확대·자리, 없으면 너비에 맞춘다
+  const resume = useRef(readPdfPosition(version.id))
   const fitWidth = useCallback(() => {
     const el = scroller.current
     if (!el || base.length === 0) return
@@ -272,10 +274,59 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
     setScale(Math.min(Math.max((el.clientWidth - 48) / widest, MIN_SCALE), 2))
   }, [base])
   useLayoutEffect(() => {
-    if (base.length && scale === null) fitWidth()
+    if (!base.length || scale !== null) return
+    const saved = resume.current
+    if (saved) setScale(Math.min(Math.max(saved.scale, MIN_SCALE), MAX_SCALE))
+    else fitWidth()
   }, [base, scale, fitWidth])
 
   const viewports = useMemo(() => base.map((v) => v.clone({ scale: scale ?? 1 })), [base, scale])
+
+  // 페이지 크기가 정해진 뒤 한 번: 보던 자리로
+  useLayoutEffect(() => {
+    const saved = resume.current
+    const el = scroller.current
+    if (!saved || !el || scale === null || !viewports.length) return
+    const page = pageEls.current[Math.min(saved.page, viewports.length - 1)]
+    if (!page) return
+    resume.current = null
+    const r = page.getBoundingClientRect()
+    el.scrollTop += r.top - el.getBoundingClientRect().top + saved.into * r.height
+  }, [scale, viewports])
+
+  // 지금 보는 자리 (화면 맨 위에 걸친 페이지와 그 안의 비율)
+  const position = useCallback(() => {
+    const el = scroller.current
+    if (!el || scale === null || resume.current) return null
+    const top = el.getBoundingClientRect().top
+    const i = pageEls.current.findIndex((p) => p && p.getBoundingClientRect().bottom > top)
+    if (i < 0) return null
+    const r = pageEls.current[i]!.getBoundingClientRect()
+    return { page: i, into: Math.min(1, Math.max(0, (top - r.top) / r.height)), scale }
+  }, [scale])
+  const saveTimer = useRef(0)
+  const savePosition = useCallback(() => {
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      const pos = position()
+      if (pos) writePdfPosition(version.id, pos)
+    }, 200)
+  }, [position, version.id])
+  // 확대를 바꿨을 때, 그리고 닫을 때(언마운트) 바로 저장
+  const latest = useRef(position)
+  useEffect(() => {
+    latest.current = position
+    savePosition()
+  }, [position, savePosition])
+  // 레이아웃 정리 단계라야 페이지가 아직 화면에 있어서 자리를 읽을 수 있다
+  useLayoutEffect(() => {
+    const id = version.id
+    return () => {
+      window.clearTimeout(saveTimer.current)
+      const pos = latest.current()
+      if (pos) writePdfPosition(id, pos)
+    }
+  }, [version.id])
 
   // 확대를 바꿔도 보던 페이지 위치를 지킨다
   const zoom = (next: number) => {
@@ -297,6 +348,7 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
       if (p && p.getBoundingClientRect().top <= mid) page = i + 1
     })
     setCurrentPage(page)
+    savePosition()
   }
 
   // ---- 메모 ----
