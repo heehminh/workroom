@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, PageViewport, RenderTask } from 'pdfjs-dist'
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { pdfNotesApi, type PdfNotePatch } from '../api/pdfNotes'
 import { vaultApi } from '../api/vault'
+import { useStoredFlag } from '../hooks/useStoredFlag'
 import { useToast } from '../hooks/useToast'
 import type { NoteColor, PdfNote, VaultVersion } from '../types'
 import { DownloadMenu } from './DownloadMenu'
@@ -231,6 +232,8 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
   const [adding, setAdding] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
+  /** 오른쪽 메모 목록 열림/닫힘 (이 브라우저에 기억) */
+  const [showList, setShowList] = useStoredFlag('workroom:pdf-notes-list', true)
 
   // ---- PDF 열기 ----
   useEffect(() => {
@@ -418,7 +421,7 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
   }, [adding])
 
   return (
-    <div className="pdf-viewer" role="region" aria-label="PDF 메모">
+    <div className={`pdf-viewer ${showList ? '' : 'list-hidden'}`} role="region" aria-label="PDF 메모">
       <header className="pdf-toolbar">
         <button type="button" className="btn" onClick={onClose}>
           ← 닫기
@@ -451,6 +454,15 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
           + 메모
         </button>
         <span className="pdf-toolbar-right">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={showList}
+            title={showList ? '메모 목록 닫기' : '메모 목록 열기'}
+            onClick={() => setShowList((v) => !v)}
+          >
+            메모 목록{notes.length > 0 && ` ${notes.length}`}
+          </button>
           {sources.length > 0 && (
             <DownloadMenu
               label="메모 가져오기"
@@ -505,26 +517,28 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
           ))}
       </div>
 
-      <aside className="pdf-notes" aria-label="메모 목록">
-        <h2 className="section-title">메모 {notes.length}개</h2>
-        {notes.length === 0 ? (
-          <p className="muted small">
-            <strong>+ 메모</strong>를 누르고 페이지를 클릭하거나, 페이지를 두 번 클릭하면 메모지가 붙습니다.
-          </p>
-        ) : (
-          <ul className="pdf-note-list">
-            {sorted.map((n) => (
-              <li key={n.id}>
-                <button type="button" className={activeId === n.id ? 'active' : undefined} onClick={() => goTo(n)}>
-                  <span className={`note-swatch note-${n.color}`} aria-hidden />
-                  <span className="muted small">{n.page}쪽</span>
-                  <span className="pdf-note-preview">{n.text.trim() || '(빈 메모)'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+      {showList && (
+        <aside className="pdf-notes" aria-label="메모 목록">
+          <h2 className="section-title">메모 {notes.length}개</h2>
+          {notes.length === 0 ? (
+            <p className="muted small">
+              <strong>+ 메모</strong>를 누르고 페이지를 클릭하거나, 페이지를 두 번 클릭하면 메모지가 붙습니다.
+            </p>
+          ) : (
+            <ul className="pdf-note-list">
+              {sorted.map((n) => (
+                <li key={n.id}>
+                  <button type="button" className={activeId === n.id ? 'active' : undefined} onClick={() => goTo(n)}>
+                    <span className={`note-swatch note-${n.color}`} aria-hidden />
+                    <span className="muted small">{n.page}쪽</span>
+                    <span className="pdf-note-preview">{n.text.trim() || '(빈 메모)'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      )}
       {toastElement}
     </div>
   )

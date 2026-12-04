@@ -1942,6 +1942,9 @@ button.tag-chip:hover {
   grid-template-rows: auto 1fr;
   background: var(--bg);
 }
+.pdf-viewer.list-hidden {
+  grid-template-columns: 1fr;
+}
 .pdf-viewer.pdf-loading {
   display: flex;
   align-items: center;
