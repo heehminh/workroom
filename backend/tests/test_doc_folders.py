@@ -46,11 +46,11 @@ def test_trashed_doc_returns_without_deleted_folder(client):
 def test_import_into_folder(client):
     import io
 
-    from docx import Document
+    from app.docx_io import _new_document  # 빈 틀 파일이 지워진 PC 에서도 동작
 
     f = client.post("/api/doc-folders", json={"name": "가져온 것"}).json()
     buf = io.BytesIO()
-    doc = Document()
+    doc = _new_document()
     doc.add_paragraph("안녕")
     doc.save(buf)
     res = client.post("/api/docs/import", files={"file": ("a.docx", buf.getvalue())}, data={"folder_id": str(f["id"])})
