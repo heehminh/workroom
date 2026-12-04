@@ -36,6 +36,21 @@ def _content_type(name: str, declared: str | None) -> str:
     return ctype.split(";")[0].strip().lower()
 
 
+# PDF 는 끝에 %%EOF 가 있어야 한다. 변환·다운로드가 끝나기 전에 올리면 앞부분만 들어와서 열리지 않는다.
+PDF_TAIL = 4096
+
+
+def _pdf_complete(path) -> bool:
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - PDF_TAIL))
+        return b"%%EOF" in f.read()
+
+
+def _size_text(size: int) -> str:
+    return f"{size / 1024 / 1024:.1f}MB" if size >= 1024 * 1024 else f"{max(1, round(size / 1024))}KB"
+
+
 async def _store_upload(
     conn: sqlite3.Connection, blobs: BlobStore, file: UploadFile, item_id: int | None, note: str,
     tags: list[str] | None = None,
@@ -47,6 +62,13 @@ async def _store_upload(
         sha, size = await blobs.save(file.read, config.MAX_VAULT_UPLOAD_BYTES)
     except TooLarge:
         raise HTTPException(413, f"파일이 너무 큽니다 (최대 {config.MAX_VAULT_UPLOAD_BYTES // 1024 // 1024}MB).")
+    # 보관함은 어떤 파일이든 받는다. 다만 잘린 PDF 는 열리지 않으므로 알려 준다
+    warning = None
+    if _content_type(name, file.content_type) == "application/pdf" and not _pdf_complete(blobs.path_for(sha)):
+        warning = (
+            f"'{name}' 은(는) 끝까지 저장되지 않은 PDF 같습니다 ({_size_text(size)} 에서 끊김). "
+            "변환이나 다운로드가 끝나기 전에 올렸다면, 완성된 파일을 다시 올려 새 버전을 만드세요."
+        )
 
     try:
         status = "new_version"
@@ -58,7 +80,7 @@ async def _store_upload(
         else:
             latest = _require_item(conn, item_id)["latest"]
             if latest and latest["sha256"] == sha:
-                return {"status": "unchanged", "item": vault_repo.get_item(conn, item_id), "version": latest}
+                return {"status": "unchanged", "item": vault_repo.get_item(conn, item_id), "version": latest, "warning": warning}
         version_id = vault_repo.add_version(
             conn, item_id, original_name=name, content_type=_content_type(name, file.content_type),
             size=size, sha256=sha,
@@ -72,6 +94,7 @@ async def _store_upload(
         "status": status,
         "item": vault_repo.get_item(conn, item_id),
         "version": vault_repo.get_version(conn, version_id),
+        "warning": warning,
     }
 
 

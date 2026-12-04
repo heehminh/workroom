@@ -297,7 +297,13 @@ export default function PdfViewer({ itemName, version, versions, onClose }: Prop
       })
       .catch((e: Error) => {
         if (!alive) return
-        setLoadError(e.name === 'PasswordException' ? '암호가 걸린 PDF 는 열 수 없습니다.' : `PDF 를 열 수 없습니다. (${e.message})`)
+        setLoadError(
+          e.name === 'PasswordException'
+            ? '암호가 걸린 PDF 는 열 수 없습니다.'
+            : e.name === 'InvalidPDFException'
+              ? 'PDF 파일이 잘렸거나 손상되어 열 수 없습니다. 변환·다운로드가 끝나기 전에 올렸다면, 완성된 파일을 같은 이름으로 다시 올려 새 버전을 만드세요.'
+              : `PDF 를 열 수 없습니다. (${e.message})`,
+        )
       })
     return () => {
       alive = false

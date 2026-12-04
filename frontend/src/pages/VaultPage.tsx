@@ -105,7 +105,9 @@ export function VaultPage({ active, openRequest }: { active: boolean; openReques
     } catch (e) {
       fail(e)
     }
-    if (results.length) notify(summarize(results))
+    const warnings = results.flatMap((r) => (r.warning ? [r.warning] : []))
+    if (warnings.length) notify(warnings.join('\n'), 'error')
+    else if (results.length) notify(summarize(results))
   }
 
   const update = async (patch: VaultItemPatch) => {

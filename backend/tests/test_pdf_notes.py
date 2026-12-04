@@ -144,3 +144,19 @@ def test_note_size_saved_and_copied(client):
     v2 = _put(client, content=_pdf(3), item_id=item_id)["version"]["id"]  # 같은 파일은 새 버전이 안 생긴다
     copied = client.post(f"/api/vault/versions/{v2}/notes/copy?source={v1}").json()
     assert (copied[0]["width"], copied[0]["height"]) == (320.5, 240)
+
+
+
+def test_truncated_pdf_upload_warns(client):
+    """변환·다운로드 중에 올라온(끝이 잘린) PDF 는 저장하되 경고를 돌려준다. 완전한 PDF·다른 파일은 경고 없음."""
+    whole = _pdf(3)
+    cut = whole[: len(whole) // 2]
+    res = client.post("/api/vault/items", files={"file": ("잘림.pdf", cut, "application/pdf")})
+    assert res.status_code == 201
+    assert "끝까지 저장되지 않은 PDF" in res.json()["warning"]
+    item_id = res.json()["item"]["id"]
+    # 완성된 파일을 같은 이름으로 다시 올리면 새 버전, 경고 없음 (끝에 줄바꿈이 붙어 있어도)
+    res = client.post(f"/api/vault/items/{item_id}/versions", files={"file": ("잘림.pdf", whole + b"\r\n", "application/pdf")})
+    assert res.json()["status"] == "new_version" and res.json()["warning"] is None
+    res = client.post("/api/vault/items", files={"file": ("메모.txt", b"%PDF-1.4 but text", "text/plain")})
+    assert res.json()["warning"] is None

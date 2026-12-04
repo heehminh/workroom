@@ -86,6 +86,8 @@ export interface VaultUploadResult {
   status: 'created' | 'new_version' | 'unchanged'
   item: VaultItem
   version: VaultVersion
+  /** 올리긴 했지만 알려 줄 문제 (예: 끝이 잘린 PDF) */
+  warning?: string | null
 }
 
 export interface VaultTag {
