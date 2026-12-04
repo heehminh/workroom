@@ -1,7 +1,71 @@
 import { useEditorState, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { listMemos, memoAtCursor, removeMemo, setMemoText } from '../lib/memoMark'
+
+/** 메모 칸을 늘려 놓은 높이 (메모 id → px). 본문을 건드리지 않게 이 브라우저에 기억한다 */
+const HEIGHTS_KEY = 'workroom:memo-heights'
+const MAX_HEIGHTS = 500
+
+function readHeights(): Record<string, number> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(HEIGHTS_KEY) ?? '{}')
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeHeight(id: string, h: number) {
+  try {
+    const all = readHeights()
+    delete all[id] // 다시 넣어서 맨 뒤(최근)로
+    all[id] = h
+    const keys = Object.keys(all)
+    keys.slice(0, Math.max(0, keys.length - MAX_HEIGHTS)).forEach((k) => delete all[k])
+    localStorage.setItem(HEIGHTS_KEY, JSON.stringify(all))
+  } catch {
+    /* 무시 */
+  }
+}
+
+/** 메모 글 칸. 오른쪽 아래를 끌어 늘린 높이를 기억했다가 다음에도 그 높이로 */
+function MemoText({ id, value, onChange, onFocus }: { id: string; value: string; onChange: (v: string) => void; onFocus: () => void }) {
+  const [height, setHeight] = useState<number | undefined>(() => readHeights()[id])
+  const box = useRef<HTMLTextAreaElement>(null)
+  const startH = useRef<number | null>(null)
+
+  useEffect(() => {
+    const up = () => {
+      const el = box.current
+      const h0 = startH.current
+      startH.current = null
+      if (!el || h0 === null) return
+      const h = Math.round(el.offsetHeight)
+      if (Math.abs(h - h0) > 1) {
+        setHeight(h)
+        writeHeight(id, h)
+      }
+    }
+    window.addEventListener('pointerup', up)
+    return () => window.removeEventListener('pointerup', up)
+  }, [id])
+
+  return (
+    <textarea
+      ref={box}
+      data-memo-for={id}
+      aria-label="메모 내용"
+      placeholder="메모를 쓰세요"
+      rows={Math.min(8, Math.max(2, value.split('\n').length))}
+      style={height ? { height } : undefined}
+      value={value}
+      onFocus={onFocus}
+      onPointerDown={(e) => (startH.current = e.currentTarget.offsetHeight)}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
 
 interface Props {
   editor: Editor
@@ -78,14 +142,11 @@ function MemoPanel({ editor, activeId, onActive, focusId, onFocused }: Props) {
               <button type="button" className="memo-quote" title="본문에서 보기" onClick={() => goTo(m.id)}>
                 {m.quote}
               </button>
-              <textarea
-                data-memo-for={m.id}
-                aria-label="메모 내용"
-                placeholder="메모를 쓰세요"
-                rows={Math.min(8, Math.max(2, m.text.split('\n').length))}
+              <MemoText
+                id={m.id}
                 value={m.text}
                 onFocus={() => onActive(m.id)}
-                onChange={(e) => setMemoText(editor, m.id, e.target.value)}
+                onChange={(v) => setMemoText(editor, m.id, v)}
               />
               <div className="memo-actions">
                 <button
