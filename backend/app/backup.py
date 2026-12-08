@@ -37,6 +37,16 @@ RESTORE_HELP = """내 작업실 백업 복원 방법
 """
 
 
+def unique_name(folder: Path, prefix: str, suffix: str) -> str:
+    """prefix-날짜-시각.suffix. 같은 초에 두 번 만들면 덮어쓰지 않게 _2, _3 을 붙인다"""
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    name, n = f"{prefix}{stamp}{suffix}", 1
+    while (folder / name).exists():
+        n += 1
+        name = f"{prefix}{stamp}_{n}{suffix}"  # _ 는 . 보다 뒤라 이름순 정렬에서도 나중 것
+    return name
+
+
 def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -76,7 +86,20 @@ class BackupService:
             if last else None,
             "running": self._lock.locked(),
             "last_error": self.last_error,
+            "last_export": self._last_export(),
         }
+
+    def _last_export(self) -> dict | None:
+        """골라서 백업한 zip 중 가장 최근 것 (backup_export 가 만든다)"""
+        from .backup_export import EXPORT_DIR, PREFIX as EXPORT_PREFIX
+
+        if not self.backup_dir:
+            return None
+        found = sorted((self.backup_dir / EXPORT_DIR).glob(f"{EXPORT_PREFIX}*.zip"), key=lambda p: p.name, reverse=True)
+        if not found:
+            return None
+        st = found[0].stat()
+        return {"name": found[0].name, "size": st.st_size, "created_at": _iso(st.st_mtime)}
 
     def is_due(self, now: datetime | None = None) -> bool:
         snaps = self.snapshots()
@@ -108,7 +131,7 @@ class BackupService:
 
     def _run(self, target: Path) -> Path:
         target.mkdir(parents=True, exist_ok=True)
-        name = f"{PREFIX}{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+        name = unique_name(target, PREFIX, ".zip")
         final = target / name
         partial = target / (name + ".partial")
 

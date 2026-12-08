@@ -179,6 +179,30 @@ class BackupStatus(BaseModel):
     last: BackupSnapshot | None
     running: bool
     last_error: str | None
+    last_export: BackupSnapshot | None = None  # 골라서 백업한 zip 중 가장 최근 것
+
+
+class BackupSelection(BaseModel):
+    """골라서 백업: 고른 표·문서·보관함 항목 id. snapshot = 복원용 전체 백업(DB + 보관함 원본)도 함께"""
+    tables: list[int] = Field(default_factory=list, max_length=10_000)
+    docs: list[int] = Field(default_factory=list, max_length=10_000)
+    vault: list[int] = Field(default_factory=list, max_length=10_000)
+    snapshot: bool = True
+
+
+class BackupExport(BaseModel):
+    path: str
+    name: str
+    size: int
+    tables: int
+    docs: int
+    vault: int
+    skipped: int  # 그 사이 지워져서 건너뛴 항목
+
+
+class BackupSelectionResult(BaseModel):
+    export: BackupExport | None  # 아무것도 고르지 않았으면 None
+    status: BackupStatus
 
 
 # ---------- 문서 편집기 ----------

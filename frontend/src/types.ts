@@ -127,6 +127,30 @@ export interface BackupStatus {
   last: { name: string; size: number; created_at: string } | null
   running: boolean
   last_error: string | null
+  /** 골라서 백업한 zip 중 가장 최근 것 */
+  last_export?: { name: string; size: number; created_at: string } | null
+}
+
+export interface BackupSelection {
+  tables: number[]
+  docs: number[]
+  vault: number[]
+  /** 복원용 전체 백업(DB + 보관함 원본)도 함께 */
+  snapshot: boolean
+}
+
+export interface BackupSelectionResult {
+  export: {
+    path: string
+    name: string
+    size: number
+    tables: number
+    docs: number
+    vault: number
+    /** 그 사이 지워져서 건너뛴 항목 */
+    skipped: number
+  } | null
+  status: BackupStatus
 }
 
 // ---------- 문서 편집기 ----------

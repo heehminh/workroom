@@ -87,3 +87,49 @@ def test_disabled_and_error_reporting(tmp_path):
         res = client.post("/api/backup")
         assert res.status_code == 500
         assert client.get("/api/backup").json()["last_error"]
+
+
+def test_selected_backup_has_readable_files(tmp_path):
+    """골라서 백업: 고른 것만, 원래 이름으로 (표=csv, 문서=docx, 보관함=원본). 겹치는 이름·지워진 항목 처리."""
+    import io
+
+    from docx import Document
+
+    target = tmp_path / "backup"
+    with make_client(tmp_path, target) as client:
+        assert wait_for(lambda: client.get("/api/backup").json()["count"] == 1)
+        t1 = client.post("/api/files", files={"file": ("매출.csv", SAMPLE, "text/csv")}).json()["id"]
+        t2 = client.post("/api/files", files={"file": ("고르지않음.csv", SAMPLE, "text/csv")}).json()["id"]
+        folder = client.post("/api/doc-folders", json={"name": "회의/기록"}).json()["id"]
+        d1 = client.post("/api/docs", json={"name": "회의록", "content": "<p>안건</p>", "folder_id": folder}).json()["id"]
+        d2 = client.post("/api/docs", json={"name": "회의록", "content": "<p>둘째</p>", "folder_id": folder}).json()["id"]
+        v1 = client.post("/api/vault/items", files={"file": ("계약서.pdf", b"%PDF-1 content\n%%EOF")}).json()["item"]["id"]
+        gone = client.post("/api/docs", json={"name": "지울 것"}).json()["id"]
+        client.delete(f"/api/docs/{gone}")
+
+        before = client.get("/api/backup").json()["count"]
+        res = client.post("/api/backup/selected", json={
+            "tables": [t1], "docs": [d1, d2, gone], "vault": [v1], "snapshot": False,
+        })
+        assert res.status_code == 200, res.text
+        body = res.json()
+        exp = body["export"]
+        assert (exp["tables"], exp["docs"], exp["vault"], exp["skipped"]) == (1, 2, 1, 1)
+        assert body["status"]["count"] == before  # 복원용 백업은 안 만듦
+        assert body["status"]["last_export"]["name"] == exp["name"]
+
+        # 아무것도 안 골랐으면 400, 복원용만 고르면 스냅샷만
+        assert client.post("/api/backup/selected", json={"snapshot": False}).status_code == 400
+        res = client.post("/api/backup/selected", json={"snapshot": True}).json()
+        assert res["export"] is None and res["status"]["count"] == before + 1
+
+    zips = list((target / "선택 백업").glob("백업-*.zip"))
+    assert len(zips) == 1
+    with zipfile.ZipFile(zips[0]) as zf:
+        names = sorted(zf.namelist())
+        assert names == ["문서/회의_기록/회의록 (2).docx", "문서/회의_기록/회의록.docx", "보관함/계약서.pdf", "표/매출.csv"], names
+        assert zf.read("보관함/계약서.pdf") == b"%PDF-1 content\n%%EOF"
+        assert "가,1" in zf.read("표/매출.csv").decode("utf-8-sig")
+        texts = {Document(io.BytesIO(zf.read(n))).paragraphs[0].text for n in names if n.endswith(".docx")}
+        assert texts == {"안건", "둘째"}
+    assert not list((target / "선택 백업").glob("*.partial"))
