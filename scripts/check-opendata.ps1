@@ -1,4 +1,4 @@
-﻿# check-opendata 가 떠 있는지 확인하고, 안 떠 있으면 Docker Desktop 과 함께 띄운다.
+﻿# check-opendata 와 RFP(정보화사업동향) DB 가 떠 있는지 확인하고, 안 떠 있으면 Docker Desktop 과 함께 띄운다.
 # Docker 의 wsl-data.tar 가 사라져 Docker 가 켜지지 않으면 파일 보관함에서 받아 되돌린다.
 #   (인자 없음)          확인하고 필요하면 복구 (작업 스케줄러가 실행)
 #   -Install / -Uninstall 작업 스케줄러에 등록 / 해제
@@ -16,6 +16,7 @@ $ProgressPreference = 'SilentlyContinue'
 $TaskName = 'Workroom-check-opendata'
 $Root = Split-Path $PSScriptRoot -Parent
 $ComposeFile = Join-Path (Split-Path $Root -Parent) 'check-opendata\docker-compose.yml'
+$RfpComposeFile = "$env:USERPROFILE\python-workspace\2026_정보화사업동향_RFP\compose.yaml"
 $LogFile = Join-Path $Root 'backend\data\check-opendata.log'
 $Sites = 'http://127.0.0.1:8000/api/health', 'http://127.0.0.1:8080/'
 $VaultPort = if ($env:WORKROOM_PORT) { $env:WORKROOM_PORT } else { 8765 }
@@ -70,6 +71,8 @@ function Invoke-Docker([string]$Arguments, [int]$Seconds) {
 }
 
 function Test-Engine { (Invoke-Docker 'version --format {{.Server.Version}}' 15).Ok }
+
+function Test-RfpDb { (Invoke-Docker 'exec rfp-db-1 pg_isready -U rfp -d rfp -h 127.0.0.1' 15).Ok }
 
 # 파일 보관함의 최신 wsl-data.tar 를 받아 내용을 확인한 뒤 Docker 폴더에 넣는다
 function Restore-Tar {
@@ -130,16 +133,25 @@ function Start-Engine {
     if (-not (Wait-Until { Test-Engine } 300)) { throw 'Docker Desktop 이 켜지지 않습니다.' }
 }
 
-function Invoke-Check {
-    if (Test-Sites) { Write-Log '정상: check-opendata 가 이미 떠 있습니다.'; return }
-    if (-not (Test-Path $ComposeFile)) { throw "$ComposeFile 이 없습니다." }
-    Start-Engine
+# 하나를 확인하고 안 떠 있으면 띄운다
+function Start-Project([string]$Name, [string]$File, [scriptblock]$Test) {
+    if (& $Test) { Write-Log "정상: $Name 이(가) 이미 떠 있습니다."; return }
+    if (-not (Test-Path $File)) { throw "$File 이 없습니다." }
     # --no-recreate: 떠 있는 컨테이너를 새로 만들면 진행 중인 검토와 저장 전 수정본이 사라진다
-    Write-Log 'docker compose up -d --no-recreate 를 실행합니다.'
-    $up = Invoke-Docker "compose -f `"$ComposeFile`" up -d --no-recreate" 900
+    Write-Log "$Name`: docker compose up -d --no-recreate 를 실행합니다."
+    $up = Invoke-Docker "compose -f `"$File`" up -d --no-recreate" 900
     if (-not $up.Ok) { throw "docker compose up 실패: $($up.Text)" }
-    if (-not (Wait-Until { Test-Sites } 180)) { throw '컨테이너는 켰지만 check-opendata 화면이 응답하지 않습니다.' }
-    Write-Log '정상: check-opendata 를 띄웠습니다.'
+    if (-not (Wait-Until $Test 180)) { throw '컨테이너는 켰지만 응답하지 않습니다.' }
+    Write-Log "정상: $Name 을(를) 띄웠습니다."
+}
+
+function Invoke-Check {
+    if (-not ((Test-Sites) -and (Test-RfpDb))) { Start-Engine }
+    # 하나가 실패해도 나머지는 확인한다
+    $failed = @()
+    try { Start-Project 'check-opendata' $ComposeFile { Test-Sites } } catch { $failed += "check-opendata: $($_.Exception.Message)" }
+    try { Start-Project 'RFP DB' $RfpComposeFile { Test-RfpDb } } catch { $failed += "RFP DB: $($_.Exception.Message)" }
+    if ($failed) { throw ($failed -join "`n") }
 }
 
 if ($Install) {
@@ -153,7 +165,7 @@ if ($Install) {
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
         -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1) -Priority 4
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Principal $principal -Settings $settings `
-        -Description 'check-opendata 확인·복구 (csv-viewer\scripts\check-opendata.ps1)' -Force | Out-Null
+        -Description 'check-opendata, RFP DB 확인·복구 (csv-viewer\scripts\check-opendata.ps1)' -Force | Out-Null
     Write-Host "등록했습니다: $TaskName (로그인할 때, 매일 09:00)"
     exit 0
 }
@@ -173,7 +185,7 @@ try {
     Write-Log "실패: $reason"
     if (-not $RestoreOnly) {
         # 48 = 경고 아이콘, 4096 = 항상 위. 10분 뒤 저절로 닫힌다
-        $null = (New-Object -ComObject WScript.Shell).Popup("$reason`n`n로그: $LogFile", 600, 'check-opendata 실행 실패', 48 + 4096)
+        $null = (New-Object -ComObject WScript.Shell).Popup("$reason`n`n로그: $LogFile", 600, 'check-opendata / RFP DB 실행 실패', 48 + 4096)
     }
     exit 1
 }

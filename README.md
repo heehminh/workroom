@@ -157,23 +157,6 @@ stop.cmd                 :: 백그라운드 서버 끄기
 - 프로젝트 폴더를 옮기면 바로가기 경로가 틀어지므로 `autostart-install.cmd` 를 다시 실행할 것.
 - 프론트엔드를 고쳐 다시 빌드한 뒤에는 새로고침만 하면 되고, 백엔드를 고쳤다면 `stop.cmd` → `autostart-install.cmd` 로 재시작한다.
 
-### check-opendata 아침 자동 확인
-
-옆 폴더의 `check-opendata`(Docker, http://localhost:8080)가 떠 있는지 확인하고, 안 떠 있으면 띄운다.
-
-```bat
-opendata-check-install.cmd    :: 작업 스케줄러에 등록 (로그인할 때 + 매일 09:00)
-opendata-check-uninstall.cmd  :: 해제
-```
-
-- 실제로 하는 일은 `scripts/check-opendata.ps1` 에 있다. 이미 응답하면 아무것도 건드리지 않는다.
-  1. Docker 가 꺼져 있으면 Docker Desktop 을 켠다.
-  2. Docker 의 `resources\wsl\wsl-data.tar` 가 없거나 5분 안에 켜지지 않으면, **파일 보관함의 `wsl-data.tar`** 최신 버전을 받아 넣고 다시 켠다. 내용이 다른 파일이 있었으면 `wsl-data.tar.bak` 으로 남긴다.
-  3. `docker compose up -d --no-recreate` 를 실행하고(떠 있는 컨테이너는 그대로 둠) 8000·8080 포트가 응답하는지 확인한다.
-- 보관함 항목의 이름(`wsl-data.tar`)을 바꾸거나 지우면 복구할 수 없다.
-- 실패하면 알림 창이 뜬다. 기록은 `backend/data/check-opendata.log` 에 쌓인다.
-- 프로젝트 폴더를 옮기면 `opendata-check-install.cmd` 를 다시 실행할 것.
-
 ### 개발 모드
 
 ```bat
