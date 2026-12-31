@@ -156,8 +156,10 @@ function Invoke-Check {
 
 if ($Install) {
     $me = "$env:USERDOMAIN\$env:USERNAME"
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-        -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WorkingDirectory $Root
+    # conhost --headless: 창이 뜨지 않게 한다. 창이 보이면 닫는 순간 확인도 중간에 끊긴다.
+    # 대신 작업 스케줄러의 결과 코드는 늘 0 이므로 성공·실패는 로그로 본다
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" `
+        -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WorkingDirectory $Root
     # 밤새 켜 둔 날은 아침에 로그인이 없으므로 09:00 에도 확인한다
     $triggers = (New-ScheduledTaskTrigger -AtLogOn -User $me), (New-ScheduledTaskTrigger -Daily -At '09:00')
     $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
